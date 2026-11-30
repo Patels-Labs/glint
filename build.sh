@@ -10,7 +10,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 mkdir -p "$APP/Contents/Resources"
 cp .build/release/Glint "$APP/Contents/MacOS/"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns Resources/MenuBarIcon.svg "$APP/Contents/Resources/" # drawn by Resources/icons.py
 cp Resources/Info.plist "$APP/Contents/"
 
 # A stable signing identity keeps the Screen Recording grant across rebuilds.

@@ -7,10 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let icon = Icon.image("menubar", size: 18, color: .black)
-        icon?.isTemplate = true // macOS tints it to match the menu bar, like every other status item
-        icon?.accessibilityDescription = "Glint"
-        statusItem.button?.image = icon
+        statusItem.button?.image = Icon.mark(size: 18)
 
         let menu = NSMenu()
         for action in [HotkeyAction.captureBar, .area, .previousArea, .fullscreen, .window, .scrolling, .selfTimer, .captureText] {
