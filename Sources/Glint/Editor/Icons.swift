@@ -23,6 +23,17 @@ enum Icon {
         }
     }
 
+    /// Glint's mark (viewfinder + glint), drawn by Resources/icons.py and shipped as MenuBarIcon.svg.
+    /// A template image, so macOS tints it like every other menu bar item.
+    static func mark(size: CGFloat) -> NSImage? {
+        guard let url = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "svg"),
+              let img = NSImage(contentsOf: url) else { return NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Glint") }
+        img.size = NSSize(width: size, height: size)
+        img.isTemplate = true
+        img.accessibilityDescription = "Glint"
+        return img
+    }
+
     // MARK: path helpers
 
     private static func line(_ ctx: CGContext, _ pts: [(CGFloat, CGFloat)], close: Bool = false) {
@@ -167,14 +178,6 @@ enum Icon {
             ctx.setLineWidth(modeStroke)
             ctx.strokeEllipse(in: CGRect(x: 2.5, y: 3.5, width: 13, height: 13))
             line(ctx, [(9, 6.8), (9, 10), (11.4, 11.6)]); line(ctx, [(7, 1.4), (11, 1.4)])
-        },
-        // Menu bar: four rounded viewfinder corners around a solid shutter dot (template image, tinted by macOS).
-        "menubar": { ctx in
-            ctx.setLineWidth(1.9)
-            let corners: [[(CGFloat, CGFloat)]] = [[(1.8, 6.4), (1.8, 1.8), (6.4, 1.8)], [(11.6, 1.8), (16.2, 1.8), (16.2, 6.4)],
-                                                   [(16.2, 11.6), (16.2, 16.2), (11.6, 16.2)], [(6.4, 16.2), (1.8, 16.2), (1.8, 11.6)]]
-            for c in corners { softLine(ctx, c, radius: 3) }
-            ctx.fillEllipse(in: CGRect(x: 5.6, y: 5.6, width: 6.8, height: 6.8))
         },
         "scrolling": { ctx in
             ctx.setLineWidth(modeStroke)

@@ -263,7 +263,7 @@ private struct AdvancedPane: View {
 private struct AboutPane: View {
     var body: some View {
         VStack(spacing: 8) {
-            Image(nsImage: { let i = Icon.image("menubar", size: 48, color: .black)!; i.isTemplate = true; return i }())
+            Image(nsImage: Icon.mark(size: 48) ?? NSImage())
                 .foregroundStyle(.primary)
             Text("Glint").font(.title2.bold())
             Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")

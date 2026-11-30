@@ -83,7 +83,7 @@ Sources/Glint/
   Pin/       pinned screenshots
   Editor/    editor, hand-drawn icons, background tool
   Overlay/   Capture Bar, capture history, scrolling session
-Resources/   Info.plist, app icon (+ make-icon.swift that renders it)
+Resources/   Info.plist, icons (+ icons.py: one drawing -> AppIcon.icns and the menu bar SVG)
 ```
 
 ## Contributing
