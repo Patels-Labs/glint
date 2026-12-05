@@ -24,6 +24,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
     /// Image-space offset on the canvas (the background tool pads around the image; crop mode shows the bare image).
     var origin: CGPoint { editor.crop != nil ? .zero : doc.layout.origin }
 
+    /// Whether a press just outside the canvas (within reach of the crop frame's grab zone) belongs to it.
+    func claimsAround(_ p: CGPoint) -> Bool {
+        editor.crop != nil && bounds.insetBy(dx: -20 / mag, dy: -20 / mag).contains(p)
+    }
+
     func imagePoint(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
         return CGPoint(x: p.x - origin.x, y: p.y - origin.y)

@@ -1173,6 +1173,13 @@ final class Bar: NSView {
 
 /// Keeps the canvas centred when it is smaller than the viewport (the part below the top inset; the canvas is flipped).
 final class CenteringClipView: NSClipView {
+    /// In crop mode the frame's brackets sit just outside the image, beyond the canvas's own bounds: hand presses
+    /// there to the canvas, or the brackets would be dead.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let canvas = documentView as? CanvasView, canvas.claimsAround(canvas.convert(point, from: superview)) { return canvas }
+        return super.hitTest(point)
+    }
+
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var r = super.constrainBoundsRect(proposed)
         guard let doc = documentView?.frame else { return r }
