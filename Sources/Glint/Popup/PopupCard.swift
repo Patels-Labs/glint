@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 
 /// One popup card: a borderless, non-activating panel (never steals focus from the app you paste into).
-/// Glint's card: the screenshot inset in a dark frame; hovering reveals a size chip, close, and a bottom action bar.
+/// The card is glass with the screenshot inset in it; hovering springs in a close button, a size chip and an action bar.
 final class PopupCard: NSPanel {
     static let size = CGSize(width: 216, height: 152)
     static let margin: CGFloat = 40 // transparent room around the card for its shadow
@@ -61,12 +61,14 @@ final class PopupCard: NSPanel {
 
 final class CardView: NSView, NSDraggingSource {
     weak var card: PopupCard!
+    static let radius: CGFloat = 18, inset: CGFloat = 6 // the image's corners stay concentric: 18 − 6 = 12
     private let shadowLayer = CALayer()
-    private let imageLayer = CALayer()
-    private let frameLayer = CALayer()
-    private let sizeChip = SizeChip()
+    private let imageView = NSView()
+    private let sizeLabel = NSTextField(labelWithString: "")
+    private var sizeChip: GlassView!
     private let curtain = NSView()
-    private let tab = NSView()
+    private var chrome: [NSView] = [] // springs in, staggered, on hover
+    private var tab: GlassView!
     private var downPoint: NSPoint?
     private var dragging = false
     private var popover: NSPopover?
@@ -78,75 +80,71 @@ final class CardView: NSView, NSDraggingSource {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        let r = cardRect, path = CGPath(roundedRect: r, cornerWidth: 16, cornerHeight: 16, transform: nil)
+        let r = cardRect, s = PopupCard.size
 
         shadowLayer.frame = bounds
-        shadowLayer.shadowPath = path
+        shadowLayer.shadowPath = CGPath(roundedRect: r, cornerWidth: Self.radius, cornerHeight: Self.radius, transform: nil)
         shadowLayer.shadowColor = NSColor.black.cgColor
-        shadowLayer.shadowOpacity = 0.4
-        shadowLayer.shadowRadius = 16
+        shadowLayer.shadowOpacity = 0.35
+        shadowLayer.shadowRadius = 18
         shadowLayer.shadowOffset = CGSize(width: 0, height: -10)
         layer!.addSublayer(shadowLayer)
 
-        // Frame: a dark rounded card with a hairline edge; the screenshot sits 6pt inside it.
-        frameLayer.frame = r
-        frameLayer.backgroundColor = Palette.capsule.cgColor
-        frameLayer.cornerRadius = 16
-        frameLayer.cornerCurve = .continuous
-        frameLayer.borderWidth = 0.5
-        frameLayer.borderColor = Palette.panelBorder.cgColor
-        layer!.addSublayer(frameLayer)
+        // Frame: glass, with the screenshot inset inside it.
+        addSubview(GlassView(frame: r, radius: Self.radius))
+        imageView.frame = r.insetBy(dx: Self.inset, dy: Self.inset)
+        imageView.wantsLayer = true
+        imageView.layer!.cornerRadius = Self.radius - Self.inset
+        imageView.layer!.cornerCurve = .continuous
+        imageView.layer!.masksToBounds = true
+        imageView.layer!.contentsGravity = .resizeAspectFill
+        imageView.layer!.backgroundColor = Self.checkerboard
+        addSubview(imageView)
 
-        imageLayer.frame = r.insetBy(dx: 6, dy: 6)
-        imageLayer.cornerRadius = 11
-        imageLayer.cornerCurve = .continuous
-        imageLayer.masksToBounds = true
-        imageLayer.contentsGravity = .resizeAspectFill
-        imageLayer.backgroundColor = Self.checkerboard
-        layer!.addSublayer(imageLayer)
-
-        // Hover chrome (curtain): transparent, so the screenshot stays visible behind the controls.
+        // Hover chrome: a light scrim over the screenshot, then clear-glass controls on it.
         curtain.frame = r
         curtain.alphaValue = 0
-        let s = PopupCard.size
-        sizeChip.frame = NSRect(x: 12, y: s.height - 32, width: 80, height: 20)
-        curtain.addSubview(sizeChip)
-        curtain.addSubview(CardButton(style: .round, symbol: "close", frame: NSRect(x: s.width - 32, y: s.height - 32, width: 20, height: 20),
-                                      tip: "Close (⌘W)") { [weak self] in PopupManager.shared.close(self!.card) })
+        let img = NSRect(x: Self.inset, y: Self.inset, width: s.width - 2 * Self.inset, height: s.height - 2 * Self.inset)
+        let scrim = NSView(frame: img)
+        scrim.wantsLayer = true
+        scrim.layer!.backgroundColor = NSColor(white: 0, alpha: 0.28).cgColor
+        scrim.layer!.cornerRadius = Self.radius - Self.inset
+        scrim.layer!.cornerCurve = .continuous
+        curtain.addSubview(scrim)
 
-        let bar = NSView(frame: NSRect(x: 11, y: 11, width: s.width - 22, height: 32))
-        bar.wantsLayer = true
-        bar.layer!.backgroundColor = Palette.chrome.withAlphaComponent(0.94).cgColor
-        bar.layer!.cornerRadius = 9
-        bar.layer!.cornerCurve = .continuous
-        copyButton = CardButton(style: .accent, title: "Copy", frame: NSRect(x: 5, y: 5, width: 45, height: 22)) {
+        let close = GlassView(frame: NSRect(x: img.minX + 6, y: img.maxY - 30, width: 24, height: 24), radius: 12, style: .clear)
+        close.content.addSubview(CardButton(style: .icon, symbol: "close", frame: close.bounds, tip: "Close (⌘W)") {
+            [weak self] in PopupManager.shared.close(self!.card) })
+        sizeChip = GlassView(frame: NSRect(x: img.maxX - 86, y: img.maxY - 28, width: 80, height: 20), radius: 10, style: .clear)
+        sizeLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+        sizeLabel.textColor = .white
+        sizeChip.content.addSubview(sizeLabel)
+
+        let bar = GlassView(frame: NSRect(x: img.minX + 6, y: img.minY + 6, width: img.width - 12, height: 36), radius: 18, style: .clear)
+        copyButton = CardButton(style: .accent, title: "Copy", frame: NSRect(x: 4, y: 4, width: 54, height: 28)) {
             [weak self] in PopupManager.shared.copy(self!.card) }
-        saveButton = CardButton(style: .secondary, title: "Save", frame: NSRect(x: 54, y: 5, width: 45, height: 22)) {
+        saveButton = CardButton(style: .secondary, title: "Save", frame: NSRect(x: 60, y: 4, width: 46, height: 28)) {
             [weak self] in PopupManager.shared.save(self!.card) }
-        bar.addSubview(copyButton)
-        bar.addSubview(saveButton)
+        bar.content.addSubview(copyButton)
+        bar.content.addSubview(saveButton)
         let icons: [(String, String, (PopupCard) -> Void)] = [
             ("pencil", "Annotate (double-click)", { Editor.open(card: $0) }),
             ("pin.fill", "Pin to the Screen", { PopupManager.shared.pin($0) }),
             ("ocr", "Extract Text", { OCR.copyText(from: $0.image) }),
         ]
         for (k, (icon, tip, action)) in icons.enumerated() {
-            bar.addSubview(CardButton(style: .icon, symbol: icon, frame: NSRect(x: 103 + CGFloat(k) * 30, y: 5, width: 26, height: 22), tip: tip) {
+            bar.content.addSubview(CardButton(style: .icon, symbol: icon, frame: NSRect(x: bar.bounds.width - 4 - CGFloat(3 - k) * 28, y: 4, width: 28, height: 28), tip: tip) {
                 [weak self] in if let card = self?.card { action(card) } })
         }
-        curtain.addSubview(bar)
+        chrome = [close, sizeChip, bar]
+        chrome.forEach(curtain.addSubview)
         addSubview(curtain)
 
         // Tab left peeking above the screen edge while tucked away.
-        tab.frame = NSRect(x: r.minX, y: r.maxY - 30, width: r.width, height: 30)
-        tab.wantsLayer = true
-        tab.layer!.backgroundColor = Palette.capsule.cgColor
-        tab.layer!.cornerRadius = 16
-        tab.layer!.cornerCurve = .continuous
-        tab.layer!.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        tab = GlassView(frame: NSRect(x: r.minX, y: r.maxY - 30, width: r.width, height: 30), radius: 15)
         let chevron = NSImageView(frame: NSRect(x: (r.width - 18) / 2, y: 6, width: 18, height: 18))
         chevron.image = Icon.image("chevron.up", size: 18)
-        tab.addSubview(chevron)
+        tab.content.addSubview(chevron)
         tab.isHidden = true
         addSubview(tab)
     }
@@ -154,17 +152,21 @@ final class CardView: NSView, NSDraggingSource {
     required init?(coder: NSCoder) { fatalError() }
 
     func show(_ image: CGImage) {
-        imageLayer.contents = image
-        sizeChip.text = "\(image.width) × \(image.height)"
+        imageView.layer!.contents = image
+        sizeLabel.stringValue = "\(image.width) × \(image.height)"
+        sizeLabel.sizeToFit()
+        let w = sizeLabel.frame.width + 16, f = sizeChip.frame
+        sizeChip.frame = NSRect(x: f.maxX - w, y: f.minY, width: w, height: f.height)
+        sizeLabel.frame.origin = CGPoint(x: 8, y: (f.height - sizeLabel.frame.height) / 2)
     }
 
-    /// Feedback: the pressed button turns into a ✓ before the card leaves.
+    /// Feedback: the pressed button says what happened and the glint runs across it before the card leaves.
     func confirm(save: Bool) {
         curtain.alphaValue = 1
-        (save ? saveButton : copyButton).showTick()
+        (save ? saveButton : copyButton).confirm(save ? "Saved" : "Copied")
     }
 
-    func hideCurtain() { fadeCurtain(to: 0, duration: 0.25) }
+    func hideCurtain() { fadeCurtain(to: 0) }
 
     func setTucked(_ tucked: Bool) {
         tab.isHidden = !tucked
@@ -190,20 +192,21 @@ final class CardView: NSView, NSDraggingSource {
         PopupManager.shared.hovered = card
         card.pauseAutoClose()
         guard !card.isTucked else { return }
-        fadeCurtain(to: 1, duration: 0.2)
+        fadeCurtain(to: 1)
+        for (i, v) in chrome.enumerated() { v.springIn(delay: Double(i) * 0.02) }
     }
 
     override func mouseExited(with event: NSEvent) {
         guard !card.isClosing else { return }
         if PopupManager.shared.hovered === card { PopupManager.shared.hovered = nil }
         card.startAutoClose()
-        fadeCurtain(to: 0, duration: 0.25)
+        fadeCurtain(to: 0)
     }
 
-    private func fadeCurtain(to alpha: CGFloat, duration: Double) {
+    private func fadeCurtain(to alpha: CGFloat) {
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            ctx.duration = Motion.quick.spec.duration
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
             curtain.animator().alphaValue = alpha
         }
     }
@@ -318,7 +321,8 @@ final class CardView: NSView, NSDraggingSource {
 
 // MARK: - Small helpers
 
-/// Light-gray circle (symbol) or pill (title) button that works on first click in an inactive app.
+/// Capsule buttons for glass chrome: `.accent` is the ink-tinted primary action, `.secondary` and `.icon` are clear
+/// with a hover fill, `.round` is the solid circle pins still use. All work on first click in an inactive app.
 final class CardButton: NSButton {
     enum Style { case accent, secondary, icon, round }
     private let handler: () -> Void
@@ -330,22 +334,18 @@ final class CardButton: NSButton {
         super.init(frame: frame)
         isBordered = false
         wantsLayer = true
-        layer!.cornerRadius = style == .round ? frame.height / 2 : 6
+        layer!.cornerRadius = frame.height / 2
         layer!.cornerCurve = .continuous
-        layer!.backgroundColor = switch style {
-        case .accent: Palette.accent.cgColor
-        case .secondary: Palette.button.cgColor
-        case .icon: NSColor.clear.cgColor
-        case .round: Palette.chrome.withAlphaComponent(0.88).cgColor
+        layer!.backgroundColor = restColor
+        if style == .accent {
+            layer!.borderWidth = 0.5
+            layer!.borderColor = NSColor(white: 1, alpha: 0.3).cgColor
         }
         if let symbol {
-            image = Icon.image(symbol, size: style == .round ? 14 : 16)
+            image = Icon.image(symbol, size: style == .round ? 14 : 15)
             imagePosition = .imageOnly
         }
-        if let title {
-            attributedTitle = NSAttributedString(string: title, attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
-        }
+        if let title { setLabel(title) }
         toolTip = tip
         target = self
         action = #selector(fire)
@@ -354,6 +354,36 @@ final class CardButton: NSButton {
     required init?(coder: NSCoder) { fatalError() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     @objc private func fire() { handler() }
+
+    private var restColor: CGColor {
+        switch style {
+        case .accent: Ink.ink.withAlphaComponent(0.9).cgColor
+        case .secondary, .icon: NSColor.clear.cgColor
+        case .round: Palette.chrome.withAlphaComponent(0.88).cgColor
+        }
+    }
+
+    private func setLabel(_ text: String) {
+        attributedTitle = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
+    }
+
+    // Hover: clear buttons gain a faint fill (motion.snap).
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        if style == .secondary || style == .icon {
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+        }
+    }
+    override func mouseEntered(with event: NSEvent) { fill(NSColor(white: 1, alpha: 0.14).cgColor) }
+    override func mouseExited(with event: NSEvent) { fill(restColor) }
+
+    private func fill(_ color: CGColor) {
+        let a = Motion.snap.animation("backgroundColor")
+        a.fromValue = layer!.presentation()?.backgroundColor ?? layer!.backgroundColor
+        layer!.backgroundColor = color
+        layer!.add(a, forKey: "fill")
+    }
 
     /// Dim immediately while the mouse is down so the click visibly lands (super runs the tracking loop until mouse-up).
     override func mouseDown(with event: NSEvent) {
@@ -366,36 +396,11 @@ final class CardButton: NSButton {
         }
     }
 
-    /// The label fades to a faint ghost and a wide, heavy ✓ draws itself in (custom path; the SF glyph read too thin).
-    func showTick() {
-        let c = CGPoint(x: bounds.midX, y: bounds.midY), up: CGFloat = isFlipped ? -1 : 1 // NSButton is flipped
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: c.x - 6, y: c.y + 0.5 * up))      // short arm
-        path.addLine(to: CGPoint(x: c.x - 1.8, y: c.y - 3.6 * up)) // bottom
-        path.addLine(to: CGPoint(x: c.x + 6.5, y: c.y + 4.6 * up)) // long arm
-        let tick = CAShapeLayer()
-        tick.frame = bounds
-        tick.path = path
-        tick.fillColor = nil
-        tick.strokeColor = NSColor.white.cgColor
-        tick.lineWidth = 2.2
-        tick.lineCap = .round
-        tick.lineJoin = .round
-        tick.contentsScale = window?.backingScaleFactor ?? 2
-        layer!.addSublayer(tick)
-
-        let draw = CABasicAnimation(keyPath: "strokeEnd")
-        draw.fromValue = 0
-        draw.toValue = 1
-        draw.duration = 0.3
-        draw.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        tick.add(draw, forKey: "draw")
-
-        // The label stays as a faint ghost under the ✓.
-        let faded = NSMutableAttributedString(attributedString: attributedTitle)
-        faded.addAttribute(.foregroundColor, value: NSColor(white: 1, alpha: 0.12), range: NSRange(location: 0, length: faded.length))
-        attributedTitle = faded
+    /// The action committed: say so in the label and let the glint run across the button.
+    func confirm(_ text: String) {
+        setLabel(text)
         alphaValue = 1
+        glint()
     }
 }
 
@@ -411,27 +416,4 @@ final class ActionItem: NSMenuItem {
 
     required init(coder: NSCoder) { fatalError() }
     @objc private func fire() { handler() }
-}
-
-/// "1920 × 1080" pill in the card's top-left corner while hovered.
-final class SizeChip: NSView {
-    private let label = NSTextField(labelWithString: "")
-    var text = "" { didSet { label.stringValue = text; label.sizeToFit(); layout() } }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer!.backgroundColor = Palette.chrome.withAlphaComponent(0.88).cgColor
-        layer!.cornerRadius = 6
-        label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        label.textColor = Palette.icon
-        addSubview(label)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layout() {
-        super.layout()
-        frame.size.width = label.frame.width + 14
-        label.frame.origin = CGPoint(x: 7, y: (frame.height - label.frame.height) / 2)
-    }
 }
