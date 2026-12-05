@@ -31,7 +31,6 @@ final class Editor: NSObject, NSWindowDelegate {
     private let inspector = FloatingPanel()
     private let options = FlippedView()   // tool options (inspector content)
     private let cropTools = FlippedView() // crop controls (inspector content in crop mode)
-    private let zoomPanel = FloatingPanel()
     private var backgroundButton: EButton!
     private var zoomButton: EButton!
     private var titleChip: DragPill!
@@ -150,7 +149,6 @@ final class Editor: NSObject, NSWindowDelegate {
         sidebar?.frame = CGRect(x: b.width - 262, y: 10, width: 252, height: b.height - th - 21)
         rail.frame.origin = CGPoint(x: 12, y: ((b.height - th - rail.frame.height) / 2).rounded())
         layoutInspector()
-        zoomPanel.frame.origin = CGPoint(x: b.width - side - zoomPanel.frame.width - 12, y: 12)
         layoutTitleBar(b.width)
         layoutTitlebarButtons()
     }
@@ -185,9 +183,14 @@ final class Editor: NSObject, NSWindowDelegate {
             titleBar.addSubview(g)
             return g
         }
+        zoomButton = EButton(frame: CGRect(x: 0, y: 0, width: 62, height: 30), title: "100%", fill: .clear, tip: "Zoom") { }
+        zoomButton.chevron = true
+        zoomButton.layer!.cornerRadius = 15
+        zoomButton.handlerWithSelf = { [weak self] b in self?.zoomMenu(b) }
         historyCapsule = capsule([
             icon("arrow.uturn.backward", "Undo (⌘Z)") { [weak self] _ in self?.undo() },
             icon("arrow.uturn.forward", "Redo (⇧⌘Z)") { [weak self] _ in self?.redo() },
+            zoomButton,
         ])
         // File name chip: drag it out to drop the annotated image into another app.
         titleChip = DragPill(frame: CGRect(x: 0, y: 0, width: 300, height: 28), title: source.deletingPathExtension().lastPathComponent)
@@ -251,12 +254,6 @@ final class Editor: NSObject, NSWindowDelegate {
         inspector.addSubview(cropTools)
         cropTools.isHidden = true
         root.addSubview(inspector)
-        zoomButton = EButton(frame: CGRect(x: 4, y: 4, width: 64, height: 26), title: "100%", fill: .clear, tip: "Zoom") { }
-        zoomButton.chevron = true
-        zoomButton.handlerWithSelf = { [weak self] b in self?.zoomMenu(b) }
-        zoomPanel.frame.size = CGSize(width: 72, height: 34)
-        zoomPanel.addSubview(zoomButton)
-        root.addSubview(zoomPanel)
     }
 
     /// Sizes the inspector to its content (tool options or crop controls), centred at the bottom of the canvas.
@@ -266,8 +263,20 @@ final class Editor: NSObject, NSWindowDelegate {
         inspector.isHidden = w == 0
         inspector.frame.size = CGSize(width: w + 16, height: 38)
         content.frame.origin = CGPoint(x: 8, y: 6)
-        let area = scroll.frame
-        inspector.frame.origin = CGPoint(x: (area.midX - inspector.frame.width / 2).rounded(), y: 12)
+        // Centred on the canvas, but never under the tool rail. If it can't fit, the window grows to fit it.
+        let area = scroll.frame, iw = inspector.frame.width, lo = rail.frame.maxX + 12
+        inspector.frame.origin = CGPoint(x: max(lo, min((area.midX - iw / 2).rounded(), area.maxX - 12 - iw)), y: 12)
+        let need = (lo + iw + 12 + (root.bounds.width - area.maxX)).rounded(.up)
+        if window.minSize.width < need { window.minSize.width = need }
+        if window.frame.width < need {
+            DispatchQueue.main.async { [weak self] in
+                guard let w = self?.window, w.frame.width < need else { return }
+                var f = w.frame
+                f.origin.x -= (need - f.width) / 2
+                f.size.width = need
+                w.setFrame(f, display: true, animate: !Motion.reduced)
+            }
+        }
     }
 
     // MARK: tools & options
@@ -378,9 +387,11 @@ final class Editor: NSObject, NSWindowDelegate {
         canvas.refreshTextEditor()
     }
 
+    /// Opens upward, fully above the button: the inspector sits at the bottom of the window, often near the bottom of
+    /// the screen, where a downward menu would be cut off.
     private func popUp(_ menu: NSMenu, under b: NSView) {
         menu.appearance = NSAppearance(named: .darkAqua)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 4), in: b)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -menu.size.height - 6), in: b) // b is flipped: negative is above
     }
 
     func setColor(_ c: NSColor) {
@@ -407,8 +418,7 @@ final class Editor: NSObject, NSWindowDelegate {
     private func thicknessMenu(_ b: NSView) {
         let m = NSMenu()
         for w in Palette.thickness {
-            let item = ActionItem("") { [weak self] in self?.setWidth(w) }
-            item.image = OptionArt.thickness(w, size: CGSize(width: 34, height: 24))
+            let item = ActionItem("\(Int(w)) pt") { [weak self] in self?.setWidth(w) }
             item.state = w == width ? .on : .off
             m.addItem(item)
         }
@@ -720,7 +730,7 @@ final class Editor: NSObject, NSWindowDelegate {
         m.addItem(ActionItem("100%", key: "0") { [weak self] in self?.setZoom(1) })
         m.addItem(ActionItem("200%") { [weak self] in self?.setZoom(2) })
         m.appearance = NSAppearance(named: .darkAqua)
-        m.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: b) // opens upward from the bottom bar
+        m.popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 6), in: b) // drops down from the top row
     }
 
     // MARK: export
@@ -894,12 +904,20 @@ final class Editor: NSObject, NSWindowDelegate {
         ratioPopup.action = #selector(ratioChanged)
         add(ratioPopup)
         for (k, f) in [cropW, cropH].enumerated() {
-            f.frame = CGRect(x: 0, y: 0, width: 54, height: 22)
+            let well = NSView(frame: CGRect(x: 0, y: 0, width: 58, height: 24)) // a quiet capsule, not a bezeled box
+            well.wantsLayer = true
+            well.layer!.cornerRadius = 12
+            well.layer!.backgroundColor = Palette.button.cgColor
+            f.frame = CGRect(x: 4, y: 3, width: 50, height: 18)
             f.alignment = .center
             f.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            f.isBordered = false
+            f.drawsBackground = false
+            f.focusRingType = .none
             f.target = self
             f.action = #selector(cropFieldChanged)
-            add(f, gap: 2)
+            well.addSubview(f)
+            add(well, gap: 2)
             if k == 0 { add(EButton(frame: CGRect(x: 0, y: 0, width: 22, height: 22), symbol: "swap", fill: .clear, tip: "Swap width and height") { [weak self] in self?.swapRatio() }, gap: 2) }
         }
         x += 6
@@ -910,6 +928,7 @@ final class Editor: NSObject, NSWindowDelegate {
         add(cropSizeButton)
         let snap = NSButton(checkboxWithTitle: "Snap", target: self, action: #selector(toggleSnap(_:)))
         snap.state = .on
+        snap.bezelColor = Ink.ink
         snap.toolTip = "Snap to the image edges. Hold ⌘ while dragging to turn it off."
         snap.sizeToFit()
         add(snap, gap: 10)

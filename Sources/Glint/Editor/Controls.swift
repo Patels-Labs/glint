@@ -66,8 +66,8 @@ final class EButton: NSButton {
     }
 }
 
-/// The tool rail's tool column: 36×32 cells stacked vertically. The selected tool sits under the lens (design system
-/// §1b): a raised clear tile with an ink glyph and a glowing ink dot on its leading edge, sliding between tools.
+/// The tool rail's tool column: 36×32 cells stacked vertically. The selected tool sits under the lens (a raised clear
+/// tile) with an ink glyph; the lens slides between tools.
 final class ToolStrip: NSView, NSViewToolTipOwner {
     static let cell = CGSize(width: 36, height: 32)
     var onSelect: ((Tool) -> Void)?
@@ -77,7 +77,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     override init(frame: NSRect) {
         super.init(frame: frame)
         lens.wantsLayer = true
-        Lens.style(lens.layer!, radius: 9, dot: CGPoint(x: 4, y: 14))
+        Lens.style(lens.layer!, radius: 9)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -159,9 +159,6 @@ final class FloatingPanel: NSView {
         glass.frame = bounds
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
-        if GlassTier.isFallback { // Liquid Glass brings its own shadow
-            shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.35); s.shadowBlurRadius = 14; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
     override func layout() { super.layout(); glass.radius = min(18, bounds.height / 2) }

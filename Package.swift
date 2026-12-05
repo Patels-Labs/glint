@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Glint",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("26.0")],
     dependencies: [
         // Self-updating (appcast + EdDSA-signed updates). Pinned; build.sh bundles and signs the framework.
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),

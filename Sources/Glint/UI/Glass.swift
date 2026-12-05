@@ -61,86 +61,43 @@ enum Ink {
     static let adaptive = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? light : ink }
 }
 
-/// The selection lens (§1b): brighter clear fill, a hairline highlight, and a glowing ink dot.
+/// The selection lens: a brighter, raised fill with a hairline highlight. No colour, no marker: it reads as the
+/// glass under the selected item lifting toward you.
 enum Lens {
-    /// Styles `l` as the lens, with the dot centred at `dot` (leading edge in lists, bottom edge in bars).
-    static func style(_ l: CALayer, radius: CGFloat, dot: CGPoint) {
+    static func style(_ l: CALayer, radius: CGFloat) {
         l.backgroundColor = NSColor(white: 1, alpha: 0.16).cgColor
         l.cornerRadius = radius
         l.cornerCurve = .continuous
         l.borderWidth = 0.5
         l.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
-        let d = CALayer()
-        d.name = "lensDot"
-        d.frame = CGRect(x: dot.x - 2, y: dot.y - 2, width: 4, height: 4)
-        d.cornerRadius = 2
-        d.backgroundColor = Ink.light.cgColor
-        d.shadowColor = Ink.light.cgColor
-        d.shadowOpacity = 0.9
-        d.shadowRadius = 3
-        d.shadowOffset = .zero
-        l.addSublayer(d)
     }
 
     static func clear(_ l: CALayer) {
         l.backgroundColor = nil
         l.borderWidth = 0
-        l.sublayers?.filter { $0.name == "lensDot" }.forEach { $0.removeFromSuperlayer() }
     }
 }
 
-/// `-forceGlassFallback YES` renders the macOS 14–25 tier on any system, for checking it.
-enum GlassTier {
-    static let forceFallback = UserDefaults.standard.bool(forKey: "forceGlassFallback")
-    /// True when surfaces draw the blur-and-hairline fallback instead of Liquid Glass.
-    static var isFallback: Bool {
-        if #available(macOS 26, *) { return forceFallback }
-        return true
-    }
-}
-
-/// A glass surface. Liquid Glass on macOS 26+; a vibrant blur with a hairline edge before that.
-/// Put subviews in `content`, which sits inside the glass.
+/// A Liquid Glass surface. Put subviews in `content`, which sits inside the glass.
 final class GlassView: NSView {
     enum Style { case regular, clear }
     let content = NSView()
-    private var effect: NSView!
+    private let effect: NSGlassEffectView
 
     var radius: CGFloat {
-        didSet {
-            if #available(macOS 26, *), !GlassTier.forceFallback, let g = effect as? NSGlassEffectView { g.cornerRadius = radius } else { effect.layer?.cornerRadius = radius }
-            layer?.cornerRadius = radius
-        }
+        didSet { effect.cornerRadius = radius; layer?.cornerRadius = radius }
     }
 
     init(frame: NSRect, radius: CGFloat, style: Style = .regular, tint: NSColor? = nil) {
         self.radius = radius
+        effect = NSGlassEffectView(frame: CGRect(origin: .zero, size: frame.size))
         super.init(frame: frame)
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
-        if #available(macOS 26, *), !GlassTier.forceFallback {
-            let g = NSGlassEffectView(frame: bounds)
-            g.cornerRadius = radius
-            g.style = style == .clear ? .clear : .regular
-            g.tintColor = tint ?? Ink.paper.withAlphaComponent(0.03) // every Glint surface leans faintly toward paper
-            g.contentView = content
-            effect = g
-        } else {
-            let v = NSVisualEffectView(frame: bounds)
-            v.material = .hudWindow
-            v.blendingMode = .behindWindow
-            v.state = .active
-            v.wantsLayer = true
-            v.layer!.cornerRadius = radius
-            v.layer!.cornerCurve = .continuous
-            v.layer!.masksToBounds = true
-            v.layer!.borderWidth = 1
-            v.layer!.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
-            if let tint { v.layer!.backgroundColor = tint.withAlphaComponent(0.85).cgColor }
-            v.addSubview(content)
-            effect = v
-        }
-        effect.frame = bounds
+        effect.cornerRadius = radius
+        effect.style = style == .clear ? .clear : .regular
+        effect.tintColor = tint ?? Ink.paper.withAlphaComponent(0.03) // every Glint surface leans faintly toward paper
+        effect.contentView = content
         effect.autoresizingMask = [.width, .height]
         addSubview(effect)
         if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
@@ -152,14 +109,6 @@ final class GlassView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    /// Fallback blur: a panel that is its own window blurs what's behind the window; glass inside an opaque window
-    /// (the editor's rail and top row) blurs the canvas under it instead.
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard let v = effect as? NSVisualEffectView, let window else { return }
-        v.blendingMode = window.isOpaque ? .withinWindow : .behindWindow
-    }
 }
 
 extension NSView {

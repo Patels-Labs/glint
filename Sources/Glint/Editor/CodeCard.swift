@@ -333,7 +333,7 @@ final class CodeCardWindow: NSObject, NSTextViewDelegate {
 
         let create = NSButton(title: "Create  ⌘↩", target: self, action: #selector(create))
         create.bezelStyle = .push
-        if #available(macOS 26, *), !GlassTier.forceFallback { create.bezelStyle = .glass } // Liquid Glass, tinted ink
+        create.bezelStyle = .glass // Liquid Glass, tinted ink
         create.bezelColor = Ink.ink
         create.keyEquivalent = "\r"
         create.keyEquivalentModifierMask = .command

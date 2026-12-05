@@ -96,7 +96,7 @@ enum Palette {
     // Accent: ink, from the app icon (design system §5). Selection handles keep the brighter blue to read on any image.
     static let selected = Ink.ink
     static let accent = selected
-    static let handle = hex(0x3D8BFF), halo = hex(0x3D8BFF, 0.45)
+    static let handle = Ink.light, halo = Ink.light.withAlphaComponent(0.45)
 }
 
 struct Background: Equatable {

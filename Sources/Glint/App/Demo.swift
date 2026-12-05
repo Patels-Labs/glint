@@ -3,14 +3,14 @@ import AppKit
 /// `Glint --demo` / `--demo-editor`: open a popup (or the editor) on a generated sample screenshot, for working on the
 /// UI without capturing your real screen.
 enum Demo {
-    /// Opens one surface on sample content, for working on the UI (add `-forceGlassFallback YES` for the 14–25 look):
+    /// Opens one surface on sample content, for working on the UI:
     /// `--demo` (popup), `--demo-editor`, `--demo-pin`, `--demo-history`, `--demo-toast`,
-    /// `--demo-capture` (Capture Bar with an area selected), `--demo-settings [Pane name | History]`.
+    /// `--demo-capture` (Capture Bar with an area selected), `--demo-settings [page name]`.
     static func launch(_ args: [String]) {
         func after(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
         if args.contains("--demo-settings") {
             let page = after("--demo-settings")
-            SettingsWindow.show(pane: page, history: page == "History")
+            SettingsWindow.show(pane: page)
         } else if args.contains("--demo-capture") {
             CaptureBar.show { _ in }
             let s = (NSScreen.screens.last ?? NSScreen.main!).cgBounds

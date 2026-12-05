@@ -85,6 +85,7 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
         y += 38
         frameLook.frame = CGRect(x: 12, y: y, width: 226, height: 24)
         frameLook.controlSize = .small
+        frameLook.selectedSegmentBezelColor = Ink.ink
         frameLook.target = self
         frameLook.action = #selector(frameLookChanged)
         content.addSubview(frameLook)
@@ -98,14 +99,15 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
 
         // Card: the screenshot as the image in a social post (X, LinkedIn, Instagram, Bluesky).
         y = section("Post", y)
-        cardPlatform.frame = CGRect(x: 10, y: y - 2, width: 150, height: 26)
+        cardPlatform.frame = CGRect(x: 10, y: y - 2, width: 132, height: 26)
         cardPlatform.addItem(withTitle: "Off")
         ShareCard.Platform.allCases.forEach { cardPlatform.addItem(withTitle: $0.title) }
         cardPlatform.target = self
         cardPlatform.action = #selector(cardPlatformChanged)
         content.addSubview(cardPlatform)
-        cardTheme.frame = CGRect(x: 164, y: y, width: 74, height: 22)
+        cardTheme.frame = CGRect(x: 146, y: y, width: 92, height: 22)
         cardTheme.controlSize = .small
+        cardTheme.selectedSegmentBezelColor = Ink.ink
         cardTheme.target = self
         cardTheme.action = #selector(cardOptionChanged)
         content.addSubview(cardTheme)
@@ -155,11 +157,14 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
         y += 4 * 46 + 10
 
         y = section("Wallpapers", y)
+        var plusX: CGFloat = 12
         if let url = NSScreen.main.flatMap({ NSWorkspace.shared.desktopImageURL(for: $0) }),
            let img = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             addTile(.image(img), x: 12, y: y)
+            plusX += 46
         }
-        let plus = BGTile(frame: CGRect(x: 58, y: y, width: 43, height: 43), fill: nil)
+        let plus = BGTile(frame: CGRect(x: plusX, y: y, width: 43, height: 43), fill: nil)
+        plus.toolTip = "Choose an image…"
         plus.onClick = { [weak self] in self?.chooseWallpaper() }
         content.addSubview(plus)
         y += 56
@@ -432,11 +437,9 @@ final class BGTile: NSView {
             }
         }
         ctx.restoreGState()
-        if fill == nil && !round { // dashed "+"
-            ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.45)); ctx.setLineWidth(1.2); ctx.setLineDash(phase: 0, lengths: [3, 3])
-            ctx.addPath(path); ctx.strokePath()
-            ctx.setLineDash(phase: 0, lengths: [])
-            ctx.setLineWidth(1.8); ctx.setStrokeColor(.white)
+        if fill == nil && !round { // "+": a quiet filled tile, the same shape as its neighbours
+            ctx.addPath(path); ctx.setFillColor(CGColor(gray: 1, alpha: 0.08)); ctx.fillPath()
+            ctx.setLineWidth(1.6); ctx.setLineCap(.round); ctx.setStrokeColor(CGColor(gray: 1, alpha: 0.7))
             ctx.move(to: CGPoint(x: r.midX - 5, y: r.midY)); ctx.addLine(to: CGPoint(x: r.midX + 5, y: r.midY))
             ctx.move(to: CGPoint(x: r.midX, y: r.midY - 5)); ctx.addLine(to: CGPoint(x: r.midX, y: r.midY + 5))
             ctx.strokePath()

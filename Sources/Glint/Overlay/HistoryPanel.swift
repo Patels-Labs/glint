@@ -91,7 +91,7 @@ final class HistoryPanel: NSPanel {
 }
 
 /// The thumbnails on a 255pt pitch with the relative time below. The selection lifts (an option card, design system §7):
-/// it rises 3pt under a lens highlight with the ink dot below its caption and a "⏎ Restore" capsule; the rest sit at 70%.
+/// it rises 3pt under a lens highlight and a "⏎ Restore" capsule; the rest sit at 70%.
 final class HistoryStrip: NSView {
     static let height: CGFloat = 230
     static let pitch: CGFloat = 255, thumb = CGSize(width: 220, height: 130)
@@ -161,13 +161,8 @@ final class HistoryStrip: NSView {
             let date = (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
             let label = NSAttributedString(string: ago.localizedString(for: date, relativeTo: Date()), attributes: [
                 .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor(white: 1, alpha: 0.55)])
-            label.draw(at: CGPoint(x: r.minX + 12, y: r.maxY + 10))
+            label.draw(at: CGPoint(x: r.minX + 2, y: r.maxY + 10))
             if lifted {
-                let dot = CGRect(x: r.minX + 2, y: r.maxY + 16, width: 4, height: 4)
-                ctx.saveGState()
-                ctx.setShadow(offset: .zero, blur: 6, color: Ink.light.cgColor)
-                ctx.setFillColor(Ink.light.cgColor); ctx.fillEllipse(in: dot)
-                ctx.restoreGState()
                 let pill = NSAttributedString(string: "⏎ Restore", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
                 let ps = pill.size()
                 let pr = CGRect(x: r.maxX - ps.width - 18, y: r.maxY + 7, width: ps.width + 18, height: 22)

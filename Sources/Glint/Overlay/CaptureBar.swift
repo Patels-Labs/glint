@@ -176,13 +176,21 @@ final class AIOView: NSView {
         modes.addSubview(divider)
         let size = NSView(frame: CGRect(x: divider.frame.maxX + 4, y: 0, width: 182, height: 56))
         for (f, x) in [(wField, 12.0), (hField, 92.0)] {
-            f.frame = CGRect(x: x, y: 16, width: 62, height: 24)
+            // A quiet capsule, not a bezeled box: one fill on the glass, no frame inside a frame.
+            let well = NSView(frame: CGRect(x: x, y: 15, width: 62, height: 26))
+            well.wantsLayer = true
+            well.layer!.cornerRadius = 13
+            well.layer!.backgroundColor = NSColor(white: 1, alpha: 0.08).cgColor
+            f.frame = CGRect(x: 4, y: 4, width: 54, height: 18)
             f.alignment = .center
             f.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-            f.bezelStyle = .roundedBezel
+            f.isBordered = false
+            f.drawsBackground = false
+            f.focusRingType = .none
             f.target = self
             f.action = #selector(sizeTyped)
-            size.addSubview(f)
+            well.addSubview(f)
+            size.addSubview(well)
         }
         let times = NSTextField(labelWithString: "×")
         times.textColor = Palette.muted
@@ -336,7 +344,7 @@ final class ModeButton: NSView {
     var highlighted = false {
         didSet {
             Lens.clear(layer!)
-            if highlighted { Lens.style(layer!, radius: 12, dot: CGPoint(x: bounds.midX, y: 3)) }
+            if highlighted { Lens.style(layer!, radius: 12) }
             iv.image = Icon.image(icon, size: 18, color: highlighted ? Ink.light : Palette.icon)
         }
     }
