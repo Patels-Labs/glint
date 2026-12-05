@@ -48,6 +48,8 @@ In the editor, single letters pick tools: V select, R rectangle, F filled rectan
 Download the latest `Glint-<version>.dmg` from [Releases](../../releases) and drag Glint to Applications.
 
 Releases from v0.2.2 on are signed with a Developer ID and notarized by Apple, so they open like any other app.
+
+Glint updates itself: it checks for new versions in the background (or use **Check for Updates…** in the menu bar menu) and installs them when you say so. You can turn automatic checks off in Settings → General.
 On first use, Glint asks for:
 - **Screen Recording**, to take screenshots.
 - **Accessibility**, for the popup's hover shortcuts, swipe-to-dismiss, Auto-Scroll, and Esc/Return in the overlays.
@@ -70,7 +72,7 @@ build/Glint.app/Contents/MacOS/Glint --demo-editor   # opens the editor on a gen
 
 `build.sh` signs with your first "Apple Development" identity when you have one. A stable signature keeps the Screen Recording permission across rebuilds; without one, it signs ad hoc.
 
-Pushing a `v*` tag runs the **Build DMG** workflow, which signs, notarizes and attaches `Glint-<version>.dmg` to a GitHub release. It needs the repository secrets `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID`. Pushes to `main` build an unsigned test DMG.
+Pushing a `v*` tag runs the **Build DMG** workflow, which signs, notarizes and attaches `Glint-<version>.dmg` to a GitHub release. It needs the repository secrets `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID`. Pushes to `main` build an unsigned test DMG. It also signs the DMG for Sparkle with the `SPARKLE_PRIVATE_KEY` secret and attaches an `appcast.xml`; installed copies read the latest one from `releases/latest/download/appcast.xml`.
 
 ## Project layout
 

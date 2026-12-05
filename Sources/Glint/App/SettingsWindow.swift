@@ -66,6 +66,10 @@ private struct GeneralPane: View {
                 Toggle("Start at login", isOn: Binding(get: { m.startAtLogin }, set: m.setLogin))
                 if let e = m.loginError { Text(e).font(.caption).foregroundStyle(.red) }
                 Toggle("Play sounds", isOn: $playSounds)
+                if Updates.isConfigured {
+                    Toggle("Check for updates automatically", isOn: Binding(get: { Updates.automaticallyChecks },
+                                                                            set: { Updates.automaticallyChecks = $0 }))
+                }
             }
             Section("After capture") {
                 Toggle("Show the popup", isOn: $afterPopup)
