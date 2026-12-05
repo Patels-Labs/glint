@@ -59,6 +59,34 @@ enum Ink {
     static let paper = NSColor(srgbRed: 0xE6 / 255.0, green: 0xEB / 255.0, blue: 1, alpha: 1)
 }
 
+/// The selection lens (§1b): brighter clear fill, a hairline highlight, and a glowing ink dot.
+enum Lens {
+    /// Styles `l` as the lens, with the dot centred at `dot` (leading edge in lists, bottom edge in bars).
+    static func style(_ l: CALayer, radius: CGFloat, dot: CGPoint) {
+        l.backgroundColor = NSColor(white: 1, alpha: 0.16).cgColor
+        l.cornerRadius = radius
+        l.cornerCurve = .continuous
+        l.borderWidth = 0.5
+        l.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
+        let d = CALayer()
+        d.name = "lensDot"
+        d.frame = CGRect(x: dot.x - 2, y: dot.y - 2, width: 4, height: 4)
+        d.cornerRadius = 2
+        d.backgroundColor = Ink.light.cgColor
+        d.shadowColor = Ink.light.cgColor
+        d.shadowOpacity = 0.9
+        d.shadowRadius = 3
+        d.shadowOffset = .zero
+        l.addSublayer(d)
+    }
+
+    static func clear(_ l: CALayer) {
+        l.backgroundColor = nil
+        l.borderWidth = 0
+        l.sublayers?.filter { $0.name == "lensDot" }.forEach { $0.removeFromSuperlayer() }
+    }
+}
+
 /// A glass surface. Liquid Glass on macOS 26+; a vibrant blur with a hairline edge before that.
 /// Put subviews in `content`, which sits inside the glass.
 final class GlassView: NSView {

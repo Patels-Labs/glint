@@ -129,13 +129,12 @@ final class AIOView: NSView {
 
     // MARK: chrome
 
-    private func panel(_ v: NSView) {
+    /// Puts a glass surface behind `v` (call before adding its contents).
+    private func panel(_ v: NSView, radius: CGFloat) {
         v.wantsLayer = true
-        v.layer!.backgroundColor = Palette.capsule.withAlphaComponent(0.95).cgColor
-        v.layer!.cornerRadius = 10
-        v.layer!.cornerCurve = .continuous
-        v.layer!.borderWidth = 1
-        v.layer!.borderColor = Palette.panelBorder.cgColor
+        let g = GlassView(frame: v.bounds, radius: radius)
+        g.autoresizingMask = [.width, .height]
+        v.addSubview(g)
     }
 
     private func buildHint() {
@@ -144,8 +143,7 @@ final class AIOView: NSView {
         hint.sizeToFit()
         let size = CGSize(width: hint.frame.width + 36, height: 38)
         hintPill.frame = CGRect(x: (bounds.width - size.width) / 2, y: 90, width: size.width, height: size.height)
-        panel(hintPill)
-        hintPill.layer!.cornerRadius = size.height / 2
+        panel(hintPill, radius: size.height / 2)
         hint.frame.origin = CGPoint(x: 18, y: (size.height - hint.frame.height) / 2)
         hintPill.addSubview(hint)
         addSubview(hintPill)
@@ -154,8 +152,7 @@ final class AIOView: NSView {
     private func buildBar() {
         // One panel: capture modes, a divider, then the size fields and expand.
         let modes = NSView(frame: CGRect(x: 0, y: 0, width: 7 * 64 + 8 + 1 + 186, height: 56))
-        panel(modes)
-        modes.layer!.cornerRadius = 14
+        panel(modes, radius: 20)
         let items: [(String, String, () -> Void)] = [
             ("Area", "area", { [unowned self] in self.capture() }),
             ("Fullscreen", "fullscreen", { [unowned self] in self.owner.finish(.fullscreen(self.screenBounds)) }),
@@ -196,6 +193,7 @@ final class AIOView: NSView {
         bar.frame = CGRect(x: 0, y: 0, width: modes.frame.width, height: 56)
         bar.addSubview(modes)
         bar.appearance = NSAppearance(named: .darkAqua)
+        bar.wantsLayer = true
         addSubview(bar)
     }
 
@@ -215,7 +213,9 @@ final class AIOView: NSView {
         let r = local
         let dragging: Bool = { if case .create = drag { return true }; return false }()
         hintPill.isHidden = dragging || (r != nil && r!.intersects(hintPill.frame.insetBy(dx: -10, dy: -10)))
+        let wasHidden = bar.isHidden
         bar.isHidden = r == nil || dragging || r!.width < 2 || r!.height < 2
+        if wasHidden && !bar.isHidden { bar.springIn(from: 0.94, dy: 0) } // the bar springs up once the drag ends
         if let r {
             // ~37pt below the selection, else above it, else inside its bottom edge.
             var y = r.maxY + (owner.scrolling ? 15 : 37)
@@ -328,14 +328,24 @@ final class AIOView: NSView {
 /// Icon-over-label mode button (64×48) in the Capture Bar bar.
 final class ModeButton: NSView {
     private let action: () -> Void
-    var highlighted = false { didSet { layer?.backgroundColor = highlighted ? NSColor(white: 1, alpha: 0.12).cgColor : nil } }
+    private let iv = NSImageView(), icon: String
+    /// The default mode (Return) sits under the lens with an ink glyph.
+    var highlighted = false {
+        didSet {
+            Lens.clear(layer!)
+            if highlighted { Lens.style(layer!, radius: 12, dot: CGPoint(x: bounds.midX, y: 3)) }
+            iv.image = Icon.image(icon, size: 18, color: highlighted ? Ink.light : Palette.icon)
+        }
+    }
 
     init(frame: CGRect, title: String, icon: String, action: @escaping () -> Void) {
         self.action = action
+        self.icon = icon
         super.init(frame: frame)
         wantsLayer = true
-        layer!.cornerRadius = 7
-        let iv = NSImageView(frame: CGRect(x: (frame.width - 18) / 2, y: 25, width: 18, height: 18))
+        layer!.cornerRadius = 12
+        layer!.cornerCurve = .continuous
+        iv.frame = CGRect(x: (frame.width - 18) / 2, y: 25, width: 18, height: 18)
         iv.image = Icon.image(icon, size: 18)
         addSubview(iv)
         let l = NSTextField(labelWithString: title)
@@ -350,8 +360,15 @@ final class ModeButton: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
-    override func mouseEntered(with event: NSEvent) { if !highlighted { layer?.backgroundColor = NSColor(white: 1, alpha: 0.08).cgColor } }
-    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = highlighted ? NSColor(white: 1, alpha: 0.12).cgColor : nil }
+    override func mouseEntered(with event: NSEvent) { if !highlighted { hover(NSColor(white: 1, alpha: 0.08)) } }
+    override func mouseExited(with event: NSEvent) { if !highlighted { hover(.clear) } }
+    private func hover(_ c: NSColor) {
+        let a = Motion.snap.animation("backgroundColor")
+        a.fromValue = layer!.presentation()?.backgroundColor ?? layer!.backgroundColor
+        layer!.backgroundColor = c.cgColor
+        a.toValue = layer!.backgroundColor
+        layer!.add(a, forKey: "hover")
+    }
     override func updateTrackingAreas() {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))

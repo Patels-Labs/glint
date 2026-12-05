@@ -73,21 +73,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     override init(frame: NSRect) {
         super.init(frame: frame)
         lens.wantsLayer = true
-        let l = lens.layer!
-        l.backgroundColor = NSColor(white: 1, alpha: 0.16).cgColor
-        l.cornerRadius = 9
-        l.cornerCurve = .continuous
-        l.borderWidth = 0.5
-        l.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
-        let dot = CALayer()
-        dot.frame = CGRect(x: 2, y: 12, width: 4, height: 4)
-        dot.cornerRadius = 2
-        dot.backgroundColor = Ink.light.cgColor
-        dot.shadowColor = Ink.light.cgColor
-        dot.shadowOpacity = 0.9
-        dot.shadowRadius = 3
-        dot.shadowOffset = .zero
-        l.addSublayer(dot)
+        Lens.style(lens.layer!, radius: 9, dot: CGPoint(x: 4, y: 14))
     }
     required init?(coder: NSCoder) { fatalError() }
 
