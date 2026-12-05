@@ -57,6 +57,8 @@ enum Ink {
     static let ink = NSColor(srgbRed: 0x2F / 255.0, green: 0x4B / 255.0, blue: 1, alpha: 1)
     static let light = NSColor(srgbRed: 0x7D / 255.0, green: 0x93 / 255.0, blue: 1, alpha: 1) // ink on dark backgrounds
     static let paper = NSColor(srgbRed: 0xE6 / 255.0, green: 0xEB / 255.0, blue: 1, alpha: 1)
+    /// Ink for glyphs and text: light ink in dark mode, ink in light mode.
+    static let adaptive = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? light : ink }
 }
 
 /// The selection lens (§1b): brighter clear fill, a hairline highlight, and a glowing ink dot.
