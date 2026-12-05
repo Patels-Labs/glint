@@ -68,6 +68,7 @@ jobs:
         if: env.RELEASE == 'true'
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           DMG=$(ls build/Glint-*.dmg)
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
@@ -78,6 +79,11 @@ jobs:
           SIG=$(.build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file "$KEY" "$DMG")
           rm "$KEY"
           URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$DMG")"
+          # Release notes: release-notes/<version>.md if written, else GitHub's list of merged PRs. The same text
+          # becomes the GitHub release body and, as styled HTML, the notes in the in-app update window.
+          if [[ -f "release-notes/$VERSION.md" ]]; then cp "release-notes/$VERSION.md" build/notes.md
+          else gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" -q .body > build/notes.md; fi
+          NOTES=$(release-notes/render.sh build/notes.md)
           cat > build/appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -89,7 +95,8 @@ jobs:
                 <sparkle:version>$BUILD</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>$MIN_OS</sparkle:minimumSystemVersion>
-                <sparkle:releaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME</sparkle:releaseNotesLink>
+                <description><![CDATA[$NOTES]]></description>
+                <sparkle:fullReleaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases</sparkle:fullReleaseNotesLink>
                 <enclosure url="$URL" $SIG type="application/octet-stream"/>
               </item>
             </channel>
@@ -99,6 +106,6 @@ jobs:
 
       - name: Attach to GitHub release
         if: env.RELEASE == 'true'
-        run: gh release create "$GITHUB_REF_NAME" build/Glint-*.dmg build/appcast.xml --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/Glint-*.dmg build/appcast.xml --notes-file build/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
