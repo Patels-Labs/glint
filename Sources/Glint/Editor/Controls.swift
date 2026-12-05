@@ -208,11 +208,22 @@ final class SwatchRow: NSView {
             CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
             return
         }
-        let a = Motion.glide.animation("position")
-        a.fromValue = ring.presentation()?.position ?? ring.position
+        let from = ring.presentation()?.position ?? ring.position
+        let a = Motion.hop.animation("position")
+        a.fromValue = from
         a.toValue = to
         CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
-        ring.add(a, forKey: "glide")
+        ring.add(a, forKey: "hop")
+        guard !Motion.reduced else { return }
+        // It stretches along the way and settles round, so it reads as something moving, not a shape being redrawn.
+        let k = min(1.25, 1 + abs(to.x - from.x) / 200)
+        let stretch = CAKeyframeAnimation()
+        stretch.keyPath = "transform"
+        stretch.values = [(1.0, 1.0), (k, 1 / k.squareRoot()), (1.0, 1.0)].map { NSValue(caTransform3D: CATransform3DMakeScale($0.0, $0.1, 1)) }
+        stretch.keyTimes = [0, 0.35, 1]
+        stretch.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        stretch.duration = 0.3
+        ring.add(stretch, forKey: "stretch")
     }
 
     override func draw(_ dirtyRect: NSRect) {

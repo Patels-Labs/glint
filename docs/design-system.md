@@ -39,10 +39,10 @@ Two small ideas make an app built on this system recognisable. They stay small o
 - It glides with `motion.glide` and stretches up to 8% along its direction of travel. Every selection that moves between items (the tool lens, a colour ring, a sidebar row) uses the same `motion.glide`, so they all feel alike.
 - Native controls (segmented controls, switches) keep their own selection. Don't add a lens to them.
 
-**Accent pairs.** Each app defines an `ink` (its accent) and a `paper` (a pale tint of it).
-- Glass chrome is tinted 3% toward `paper`.
-- Glint: ink `#2F4BFF`, paper `#E6EBFF`; on dark backgrounds glyphs use the lighter ink `#7D93FF`.
-- Every custom accent uses ink: selection handles, segmented-control selection, primary buttons. No stray system blue.
+**Accent: the user's, not ours.** `ink` (the accent) follows the macOS accent colour by default, and the user can pick another in Settings (the Mac's own list: blue, purple, pink, red, orange, yellow, green, graphite). Don't impose a brand colour on people's tools.
+- `light` is ink mixed 30% toward white, for glyphs on dark glass; `paper` is ink mixed 88% toward white, a faint tint for glass.
+- Read the accent when drawing, never cache it in a constant: it changes with the setting and with System Settings.
+- Every custom accent uses ink: selection handles, segmented-control selection, primary buttons.
 
 ---
 
@@ -111,7 +111,8 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 | Token | (duration, bounce) | Use | Src |
 |---|---|---|---|
 | `motion.snap` | (0.12, 0) | Hover fills, press | M |
-| `motion.glide` | (0.35, 0.1) | A selection moving to its new item: the tool lens, a colour ring, a sidebar row; a floating bar changing width | P (snap was too quick) |
+| `motion.hop` | (0.26, 0.18) | A small marker skipping between close neighbours (the colour ring). It stretches up to 25% along its travel and settles round | P |
+| `motion.glide` | (0.35, 0.1) | A selection moving to its new item: the tool lens, a sidebar row; a floating bar changing width; a settings page rising in | P (snap was too quick) |
 | `motion.quick` | (0.25, 0) | Cross-fades, page swaps, dismissals | M |
 | `motion.smooth` | (0.35, 0.05) | Window resize, panel slide-in, re-layout | M |
 | `motion.bouncy` | (0.4, 0.2) | Panels and popups appearing, keycaps dropping in | M |
@@ -123,7 +124,9 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 | `scale.press` | 0.97 | Pressed buttons |
 | `scale.appear` | 0.94 → 1 | Panels appearing from an anchor |
 | `stretch.lens` | ≤ 8% | The lens while it moves |
-| `fade.options` | 250 ms ease-out | New options fading in as their bar changes width |
+| `fade.options` | out over the first 35% of the glide, in from 25% to 80% | Options leaving and arriving while their bar changes width |
+| `page.in` | rise 14 pt, blur 8 → 0, fade in, on `motion.glide` | A settings page arriving |
+| `page.out` | lift 6 pt, blur 8, fade out, 160 ms ease-out | A settings page leaving (quickly, so pages never overlap for long) |
 | `delay.stagger` | 20 ms per item, max 6 | Toolbars and chrome appearing |
 
 Start every animation from the current presentation value. Never ignore or queue input while something animates.
@@ -133,12 +136,13 @@ Start every animation from the current presentation value. Never ignore or queue
 ## 7. Patterns
 
 ### Settings window
-- **A sidebar with coloured icon tiles**, as in System Settings: each page has a 22 pt rounded tile in its own colour with a white glyph. This is the one place colour is decorative; it makes pages quick to find.
-- Built natively: `NSSplitViewController` with a sidebar item, so the traffic lights sit where the system puts them. The page title sits in the title-bar row, level with them.
-- One selection shape glides between rows (`motion.glide`). No dot, no accent fill.
-- Pages swap with a cross-fade (`NSTabViewController`, tabless, `.crossfade`).
-- Few pages, each with enough in it. Merge thin pages (two rows is not a page). Glint: General, Shortcuts, Capture, Editing, History, About. App-level things (version, updates, source) live in About.
-- **The window fits each page.** On a page switch it resizes to the page's height (never shorter than the sidebar) with `motion.smooth`, keeping its top edge still. A row shown or hidden re-fits it.
+- **One sheet of glass.** The window is non-opaque with an `NSGlassEffectView` as its content (tinted 40% toward the window background so text reads over anything). This is the place to be generous with glass: it's what makes the app feel like it belongs to the desktop.
+- **A floating sidebar** inset 10 pt inside the window: a brighter panel (6% fill, 0.5 pt white edge, radius 16), not a second glass layer. The traffic lights sit inside it, level with the page title; the app places them and re-places them when the window's key state changes.
+- **Coloured icon tiles**, as in System Settings: each page has a 22 pt rounded tile in its own colour with a white glyph. This is the one place colour is decorative; it makes pages quick to find.
+- One selection shape glides between rows (`motion.glide`). No dot.
+- **Fixed size** (780 × 580). Pages scroll if they're taller; the window never resizes between pages (a resizing window can't be made to feel smooth).
+- **Page change:** the new page rises into place and comes into focus (`page.in`) while the old one lifts away and softens (`page.out`).
+- Few pages, each with enough in it. Merge thin pages (two rows is not a page). Glint: General, Shortcuts, Capture, Editing, History, About. App-level things (version, updates, source) live in About; the accent picker lives in General → Appearance.
 - **Groups:** a `headline` title above, one `surface.card` holding the rows, an optional `footnote` below. Rows have the label on the left and the control on the right.
 - **Controls in rows:** small native switches, menu pop-ups, segmented controls, plain buttons. The primary action is `glass.prominent`.
 - **Shortcut recorder:** the shortcut shows as bare keycaps in the row (`radius.xs`, 9% fill, 0.5 pt edge). No field around them. While recording: a capsule reading "Press keys…" with a soft ink light running around it (the only allowed loop). Keys drop in with `motion.bouncy`; the new shortcut glints.
@@ -148,8 +152,12 @@ Start every animation from the current presentation value. Never ignore or queue
 - A top row of glass capsules: history and zoom on the left, the document name centred, export actions and the primary Done on the right.
 - A tool rail on the left with the lens on the selected tool.
 - One inspector at the bottom for the current tool's options. It centres on the canvas but clamps clear of the rail; if it still can't fit, the window grows to fit it.
-- Switching tools: if the new tool has the same options, nothing moves. If they differ, the inspector's glass glides to its new width (`motion.glide`) and the new options fade in (`fade.options`). It never pops or jumps.
-- A control that survives across tools (the colour row) is the same view throughout, so its selection ring glides instead of being redrawn.
+- Switching tools is one motion, studied frame by frame:
+  - If the new tool has the same options, nothing moves.
+  - Otherwise the glass glides to its new frame (`motion.glide`) and **clips everything inside it**: nothing ever shows outside the glass, so options can't appear before the glass has room for them.
+  - The options ride the glass's leading edge, so the colour row slides with it rather than jumping.
+  - Options both tools share at the same place (the leading run: colour row, line width) stay put. Only the rest cross-fade, old out first, then new in as the glass opens (`fade.options`).
+- A control that survives across tools (the colour row) is the same view throughout, so its ring moves (`motion.hop`) instead of being redrawn.
 - Nothing else lives in the bottom corners, so nothing can collide with the inspector.
 - Choices that are visual (line widths, shapes) are shown as what they look like, in a small glass **popover** above the button, with the lens on the current one. Images in `NSMenu` items don't render on macOS 27, so menus are for text choices only.
 - Menus from a bottom bar open **upward**, fully above their button.

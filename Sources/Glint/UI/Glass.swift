@@ -5,12 +5,13 @@ import QuartzCore
 
 /// Spring tokens. One (duration, bounce) pair each, the same numbers SwiftUI and Core Animation take.
 enum Motion {
-    case snap, quick, glide, smooth, bouncy, push
+    case snap, quick, hop, glide, smooth, bouncy, push
 
     var spec: (duration: Double, bounce: Double) {
         switch self {
         case .snap: (0.12, 0)
         case .quick: (0.25, 0)
+        case .hop: (0.26, 0.18)  // a small marker skipping between neighbours: quick, with some give
         case .glide: (0.35, 0.1) // a selection moving to its new item
         case .smooth: (0.35, 0.05)
         case .bouncy: (0.4, 0.2)
@@ -53,12 +54,26 @@ enum Motion {
     }
 }
 
-/// Glint's colours: ink (the accent) and paper, both from the app icon.
+/// Glint's accent ("ink"): the macOS accent colour by default, or one the user picks in Settings → General.
+/// `light` is ink lifted for glyphs on dark glass; `paper` is a pale tint for glass. Read them when drawing, not once:
+/// they follow the setting and the system accent.
 enum Ink {
-    static let ink = NSColor(srgbRed: 0x2F / 255.0, green: 0x4B / 255.0, blue: 1, alpha: 1)
-    static let light = NSColor(srgbRed: 0x7D / 255.0, green: 0x93 / 255.0, blue: 1, alpha: 1) // ink on dark backgrounds
-    static let paper = NSColor(srgbRed: 0xE6 / 255.0, green: 0xEB / 255.0, blue: 1, alpha: 1)
-    /// Ink for glyphs and text: light ink in dark mode, ink in light mode.
+    static let key = "accentColor"
+    /// "system" follows macOS; the rest mirror the Mac's own accent choices.
+    static let choices: [(id: String, name: String, color: NSColor?)] = [
+        ("system", "Same as macOS", nil), ("blue", "Blue", .systemBlue), ("purple", "Purple", .systemPurple),
+        ("pink", "Pink", .systemPink), ("red", "Red", .systemRed), ("orange", "Orange", .systemOrange),
+        ("yellow", "Yellow", .systemYellow), ("green", "Green", .systemGreen), ("graphite", "Graphite", .systemGray),
+    ]
+
+    static var ink: NSColor {
+        let id = UserDefaults.standard.string(forKey: key) ?? "system"
+        let c = choices.first { $0.id == id }?.color ?? .controlAccentColor
+        return c.usingColorSpace(.sRGB) ?? c
+    }
+    static var light: NSColor { ink.blended(withFraction: 0.3, of: .white) ?? ink }
+    static var paper: NSColor { ink.blended(withFraction: 0.88, of: .white) ?? ink }
+    /// For glyphs and text that sit on either light or dark backgrounds.
     static let adaptive = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? light : ink }
 }
 

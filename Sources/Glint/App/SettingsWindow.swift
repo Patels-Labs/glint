@@ -7,65 +7,97 @@ import SwiftUI
 /// beside it. Pages cross-fade, and the window takes each page's height. Pages are short stacks of grouped rows: the
 /// group title sits above a single rounded card, and rows inside a card are separated by space only, never lines.
 final class SettingsWindow {
+    static let size = CGSize(width: 780, height: 580)
+    /// The sidebar floats inside the window, inset by this much; the traffic lights sit inside it.
+    static let inset: CGFloat = 10
     private static var window: NSWindow?
-    private static var pages: NSTabViewController?
 
     /// `pane` picks the page it opens on (for `Glint --demo-settings`).
     static func show(pane: String? = nil) {
         if window == nil {
-            let t = NSTabViewController()
-            t.tabStyle = .unspecified // no tab bar: the sidebar picks the page
-            t.transitionOptions = [.crossfade, .allowUserInteraction]
-            for p in Pane.allCases {
-                let host = NSHostingController(rootView: PaneView(pane: p))
-                host.sizingOptions = [] // the window is sized by hand to the page's fitting height
-                t.addTabViewItem(NSTabViewItem(viewController: host))
-            }
-            let side = NSHostingController(rootView: Sidebar())
-            side.sizingOptions = []
-            let split = NSSplitViewController()
-            let sideItem = NSSplitViewItem(sidebarWithViewController: side)
-            sideItem.minimumThickness = Sidebar.width
-            sideItem.maximumThickness = Sidebar.width
-            sideItem.canCollapse = false
-            split.addSplitViewItem(sideItem)
-            let pageItem = NSSplitViewItem(viewController: t)
-            pageItem.minimumThickness = PaneView.width
-            split.addSplitViewItem(pageItem)
-            let w = NSWindow(contentViewController: split)
-            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            let w = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .closable, .fullSizeContentView],
+                             backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.title = "Glint Settings"
             w.isReleasedWhenClosed = false
-            pages = t
+            w.isMovableByWindowBackground = true
+            // The whole window is one sheet of glass; the sidebar is a brighter panel floating on it.
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            let glass = NSGlassEffectView(frame: CGRect(origin: .zero, size: size))
+            glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(0.4) // frosted enough to read over anything
+            let host = NSHostingView(rootView: SettingsRoot())
+            host.sizingOptions = []
+            host.frame = glass.bounds
+            host.autoresizingMask = [.width, .height]
+            glass.contentView = host
+            w.contentView = glass
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didResizeNotification] {
+                NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { _ in placeTrafficLights(w) }
+            }
             window = w
-            fit(animated: false)
             w.center()
         }
         if let pane, let p = Pane(rawValue: pane) { SettingsModel.shared.select(p) }
         NSApp.activate(ignoringOtherApps: true)
         window!.makeKeyAndOrderFront(nil)
         window!.orderFrontRegardless()
+        placeTrafficLights(window!)
     }
 
-    fileprivate static func showPage(_ p: Pane) {
-        pages?.selectedTabViewItemIndex = Pane.allCases.firstIndex(of: p)!
-        fit(animated: true)
+    /// Moves the close/minimise/zoom buttons inside the floating sidebar, level with its first line.
+    private static func placeTrafficLights(_ w: NSWindow) {
+        guard let close = w.standardWindowButton(.closeButton), let bar = close.superview else { return }
+        for (i, k) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let b = w.standardWindowButton(k) else { continue }
+            b.setFrameOrigin(CGPoint(x: inset + 12 + CGFloat(i) * 20, y: bar.bounds.height - inset - 12 - b.frame.height / 2 - 4))
+        }
     }
+}
 
-    /// Re-fits the window after the current page grows or shrinks (a row shown or hidden).
-    static func refit() { fit(animated: true) }
+private struct SettingsRoot: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar()
+                .frame(width: Sidebar.width)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.06)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                .padding(SettingsWindow.inset)
+                .padding(.trailing, -SettingsWindow.inset)
+            Detail()
+        }
+        .ignoresSafeArea()
+    }
+}
 
-    /// The window takes the page's height (never shorter than the sidebar), keeping its top edge in place.
-    private static func fit(animated: Bool) {
-        guard let w = window else { return }
-        let page = NSHostingView(rootView: PaneView(pane: SettingsModel.shared.pane)).fittingSize.height
-        let size = CGSize(width: Sidebar.width + PaneView.width, height: max(page, Sidebar.minHeight))
-        var f = w.frame
-        f.origin.y += f.height - size.height
-        f.size = size
-        w.setFrame(f, display: true, animate: animated && !Motion.reduced)
+/// The page area. A new page rises a few points into place, fading and coming into focus, while the old one fades
+/// and softens out: one motion (motion.glide), the same one the sidebar's selection makes.
+private struct Detail: View {
+    @ObservedObject private var m = SettingsModel.shared
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScrollView {
+                PaneView(pane: m.pane)
+            }
+            .scrollIndicators(.automatic)
+            .id(m.pane)
+            .transition(.asymmetric(
+                insertion: .modifier(active: PageShift(y: 14, blur: 8, opacity: 0), identity: PageShift(y: 0, blur: 0, opacity: 1)),
+                removal: .modifier(active: PageShift(y: -6, blur: 8, opacity: 0), identity: PageShift(y: 0, blur: 0, opacity: 1))
+                    .animation(.easeOut(duration: 0.16)))) // the old page gets out of the way quickly
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
+    }
+}
+
+private struct PageShift: ViewModifier {
+    let y: CGFloat, blur: CGFloat, opacity: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.offset(y: reduceMotion ? 0 : y).blur(radius: reduceMotion ? 0 : blur).opacity(opacity)
     }
 }
 
@@ -76,17 +108,16 @@ private final class SettingsModel: ObservableObject {
     func select(_ p: Pane) {
         guard p != pane else { return }
         withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .spring(duration: 0.35, bounce: 0.1)) { pane = p } // motion.glide
-        SettingsWindow.showPage(p)
     }
 }
 
 /// Coloured icon tiles; one selection shape glides to the chosen row.
 private struct Sidebar: View {
-    static let width: CGFloat = 210
+    static let width: CGFloat = 200
     static let rowHeight: CGFloat = 32
-    static let top: CGFloat = 52 // under the traffic lights
-    static var minHeight: CGFloat { top + CGFloat(Pane.allCases.count) * rowHeight + 24 }
+    static let top: CGFloat = 40 // under the traffic lights
     @ObservedObject private var m = SettingsModel.shared
+    @AppStorage(Ink.key) private var accent = "system"
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -114,16 +145,15 @@ private struct Sidebar: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.top, Self.top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea()
     }
 }
 
 // MARK: - Building blocks
 
-private let ink = Color(nsColor: Ink.adaptive)
+private var ink: Color { Color(nsColor: Ink.adaptive) }
 private let cardFill = Color.primary.opacity(0.05)
 
 private enum Pane: String, CaseIterable {
@@ -214,8 +244,8 @@ private struct MenuRow<Value: Hashable>: View {
 }
 
 private struct PaneView: View {
-    static let width: CGFloat = 560
     let pane: Pane
+    @AppStorage(Ink.key) private var accent = "system" // redraws the page in a newly picked accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -234,10 +264,7 @@ private struct PaneView: View {
             }
         }
         .padding(EdgeInsets(top: 10, leading: 20, bottom: 20, trailing: 20))
-        .frame(width: Self.width)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea()
+        .frame(maxWidth: .infinity, alignment: .leading)
         .tint(ink)
     }
 }
@@ -254,6 +281,9 @@ private struct GeneralPane: View {
     @StateObject private var m = GeneralModel() // @State is a macro the Command Line Tools can't expand
 
     var body: some View {
+        Card(title: "Appearance") {
+            Row(label: "Accent colour") { AccentPicker() }
+        }
         Card(title: "Startup", footer: m.loginError) {
             SwitchRow(label: "Start at login", on: Binding(get: { m.startAtLogin }, set: m.setLogin))
             SwitchRow(label: "Play sounds", on: $playSounds)
@@ -268,6 +298,35 @@ private struct GeneralPane: View {
         Card(title: "Saving") {
             Row(label: "Export folder", detail: (m.exportPath as NSString).abbreviatingWithTildeInPath) {
                 Button("Choose…") { m.chooseFolder() }
+            }
+        }
+    }
+}
+
+/// The Mac's own accent choices, as swatches. The first follows macOS (drawn as a colour wheel, as System Settings does).
+private struct AccentPicker: View {
+    @AppStorage(Ink.key) private var accent = "system"
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Ink.choices, id: \.id) { c in
+                Button { withAnimation(.spring(duration: 0.26, bounce: 0.18)) { accent = c.id } } label: {
+                    ZStack {
+                        if let color = c.color {
+                            Circle().fill(Color(nsColor: color))
+                        } else {
+                            Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .pink, .red], center: .center))
+                        }
+                        if accent == c.id { Circle().fill(.white).frame(width: 6, height: 6) }
+                    }
+                    .frame(width: 18, height: 18)
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                    .padding(3)
+                    .overlay { if accent == c.id { Circle().strokeBorder(Color.primary.opacity(0.55), lineWidth: 1.5) } }
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(c.name)
             }
         }
     }
@@ -482,7 +541,6 @@ private struct CapturePane: View {
                 MenuRow(label: "Then", value: $autoCloseSaves, options: [("Close", false), ("Save and close", true)])
             }
         }
-        .onChange(of: autoClose) { DispatchQueue.main.async { SettingsWindow.refit() } }
     }
 }
 

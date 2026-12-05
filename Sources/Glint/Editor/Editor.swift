@@ -250,8 +250,16 @@ final class Editor: NSObject, NSWindowDelegate {
     }
 
     private func buildInspector() {
-        inspector.addSubview(options)
-        inspector.addSubview(cropTools)
+        // Options live in a clip the shape of the glass, so nothing ever shows outside it while it resizes.
+        inspectorClip.frame = inspector.bounds
+        inspectorClip.autoresizingMask = [.width, .height]
+        inspectorClip.wantsLayer = true
+        inspectorClip.layer!.masksToBounds = true
+        inspectorClip.layer!.cornerRadius = 19
+        inspectorClip.layer!.cornerCurve = .continuous
+        inspector.addSubview(inspectorClip)
+        inspectorClip.addSubview(options)
+        inspectorClip.addSubview(cropTools)
         cropTools.isHidden = true
         root.addSubview(inspector)
     }
@@ -269,13 +277,25 @@ final class Editor: NSObject, NSWindowDelegate {
         let area = scroll.frame, iw = inspector.frame.width, lo = rail.frame.maxX + 12
         inspector.frame.origin = CGPoint(x: max(lo, min((area.midX - iw / 2).rounded(), area.maxX - 12 - iw)), y: 12)
         if animated && !Motion.reduced && old.width > 0 && old != inspector.frame {
+            // The change, as one motion: the glass glides to its new frame and clips everything inside it. The options'
+            // leading edge glides with the glass's leading edge (so the colour row slides, never jumps); the previous
+            // options fade out over the first 40%; the new ones fade in from 20% to 80%, revealed by the opening glass.
             let target = inspector.frame
             inspector.frame = old
-            content.frame.origin.x = (old.width - content.frame.width) / 2 // stays centred while the glass resizes
-            content.autoresizingMask = [.minXMargin, .maxXMargin]
-            Tween.run(inspector, to: target, motion: .glide)
+            let fresh = content.subviews.filter { $0.identifier?.rawValue == "new" && !($0 is SwatchRow) }
+            fresh.forEach { $0.alphaValue = 0 }
+            if let outgoing { inspectorClip.addSubview(outgoing) }
+            let ghost = outgoing
+            Tween.run(inspector, to: target, motion: .glide) { [weak self] _, p in
+                guard let self else { return }
+                ghost?.alphaValue = max(0, 1 - p / 0.35)                         // out first…
+                fresh.forEach { $0.alphaValue = min(1, max(0, (p - 0.25) / 0.55)) } // …then in, as the glass opens
+                if p >= 1 { ghost?.removeFromSuperview(); if self.outgoing === ghost { self.outgoing = nil } }
+            }
         } else {
             Tween.cancel(inspector)
+            outgoing?.removeFromSuperview()
+            content.subviews.forEach { $0.alphaValue = 1 }
         }
         let need = (lo + iw + 12 + (root.bounds.width - area.maxX)).rounded(.up)
         if window.minSize.width < need { window.minSize.width = need }
@@ -317,12 +337,23 @@ final class Editor: NSObject, NSWindowDelegate {
 
     /// Option buttons for the selected object's tool, or the current tool (color first).
     private var swatchRow: SwatchRow?
+    private let inspectorClip = FlippedView()
+    private var outgoing: FlippedView? // the previous options, fading out during a change
 
     /// A fingerprint of the option bar's layout: when it's unchanged, a rebuild shows nothing new and nothing moves.
     private var optionsLayout: [String] { options.subviews.map { "\(type(of: $0))\($0.frame.minX)/\($0.frame.width)" } }
 
     func rebuildOptions() {
         let before = optionsLayout, wasShown = !inspector.isHidden && crop == nil
+        outgoing?.removeFromSuperview()
+        outgoing = nil
+        let oldViews = options.subviews
+        if wasShown, !Motion.reduced, options.bounds.width > 0 {
+            // The previous options move into a holder that fades out (the colour row is reused, so it stays live).
+            let g = FlippedView(frame: options.frame)
+            oldViews.filter { !($0 is SwatchRow) }.forEach { g.addSubview($0) }
+            outgoing = g
+        }
         options.subviews.forEach { $0.removeFromSuperview() }
         let t = selectedItem?.tool ?? tool
         var x: CGFloat = 0
@@ -343,17 +374,16 @@ final class Editor: NSObject, NSWindowDelegate {
         }
         defer {
             options.frame.size = CGSize(width: max(0, x - 4), height: 26)
-            // A different set of options: the bar's glass springs to its new width and the new options fade in.
-            let changed = wasShown && optionsLayout != before
+            // A different set of options: the glass glides to its new width (see layoutInspector). Options both tools
+            // share at the same place (the leading run: colour row, line width…) stay put; only the rest cross-fade.
+            let after = optionsLayout
+            let changed = wasShown && after != before
+            if !changed { outgoing = nil }
+            var shared = 0
+            while shared < min(before.count, after.count), before[shared] == after[shared] { shared += 1 }
+            for (i, v) in oldViews.enumerated() where i < shared && v.superview !== options { v.removeFromSuperview() } // the reused colour row is already back in place
+            for (i, v) in options.subviews.enumerated() { v.identifier = NSUserInterfaceItemIdentifier(i < shared ? "kept" : "new") }
             layoutInspector(animated: changed)
-            if changed && !Motion.reduced {
-                options.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { c in
-                    c.duration = 0.25
-                    c.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                    options.animator().alphaValue = 1
-                }
-            }
         }
         let hasColor: Set<Tool> = [.rect, .filledRect, .ellipse, .line, .arrow, .text, .counter, .pencil, .marker]
         if hasColor.contains(t) {

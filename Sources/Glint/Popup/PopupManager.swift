@@ -239,13 +239,20 @@ enum Tween {
     static func cancel(_ w: NSWindow) { active.removeValue(forKey: ObjectIdentifier(w))?.invalidate() }
 
     /// Springs a view's frame (glass views resize properly, unlike a layer transform).
-    static func run(_ v: NSView, to frame: CGRect, motion: Motion) {
+    /// `tick` runs after each step with the spring's value k (0 → 1, may overshoot) and the linear progress p.
+    static func run(_ v: NSView, to frame: CGRect, motion: Motion, tick: ((CGFloat, CGFloat) -> Void)? = nil) {
         cancel(v)
         let from = v.frame, start = CACurrentMediaTime(), duration = motion.settle
-        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { t in
-            let p = min(1, (CACurrentMediaTime() - start) / duration), k = CGFloat(motion.curve(p))
+        let step: (Double) -> Void = { p in
+            let k = CGFloat(motion.curve(p))
             v.frame = CGRect(x: from.minX + (frame.minX - from.minX) * k, y: from.minY + (frame.minY - from.minY) * k,
                              width: from.width + (frame.width - from.width) * k, height: from.height + (frame.height - from.height) * k).integral
+            tick?(k, CGFloat(p))
+        }
+        step(0)
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { t in
+            let p = min(1, (CACurrentMediaTime() - start) / duration)
+            step(p)
             if p >= 1 { t.invalidate(); active[ObjectIdentifier(v)] = nil }
         }
         active[ObjectIdentifier(v)] = timer

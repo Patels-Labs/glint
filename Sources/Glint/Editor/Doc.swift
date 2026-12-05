@@ -56,7 +56,7 @@ struct Item {
     }
 }
 
-/// Glint's design tokens: neutral dark grays and one accent (the blue from the top of the app icon). Chrome colors are device RGB so
+/// Glint's design tokens: neutral dark grays and one accent (Ink: the macOS accent, or the one picked in Settings). Chrome colors are device RGB so
 /// they render as specified next to other apps' windows.
 enum Palette {
     static func hex(_ v: Int, _ a: CGFloat = 1) -> NSColor {
@@ -94,9 +94,10 @@ enum Palette {
     static let muted = dev(0x9A9AA0)
 
     // Accent: ink, from the app icon (design system §5). Selection handles keep the brighter blue to read on any image.
-    static let selected = Ink.ink
-    static let accent = selected
-    static let handle = Ink.light, halo = Ink.light.withAlphaComponent(0.45)
+    static var selected: NSColor { Ink.ink }
+    static var accent: NSColor { Ink.ink }
+    static var handle: NSColor { Ink.light }
+    static var halo: NSColor { Ink.light.withAlphaComponent(0.45) }
 }
 
 struct Background: Equatable {
