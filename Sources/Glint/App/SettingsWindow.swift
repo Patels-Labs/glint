@@ -3,13 +3,11 @@ import ImageIO
 import ServiceManagement
 import SwiftUI
 
-/// Preferences: a native sidebar with coloured icon tiles and a selection that glides between rows, and the page
-/// beside it. Pages cross-fade, and the window takes each page's height. Pages are short stacks of grouped rows: the
-/// group title sits above a single rounded card, and rows inside a card are separated by space only, never lines.
+/// Preferences: one fixed-size sheet of glass. A full-height sidebar (coloured icon tiles, a selection that glides
+/// between rows) on the clear glass, and the page beside it on frostier glass. Pages are short stacks of grouped rows:
+/// the group title sits above a single rounded card, and rows inside a card are separated by space only, never lines.
 final class SettingsWindow {
     static let size = CGSize(width: 780, height: 580)
-    /// The sidebar floats inside the window, inset by this much; the traffic lights sit inside it.
-    static let inset: CGFloat = 10
     private static var window: NSWindow?
 
     /// `pane` picks the page it opens on (for `Glint --demo-settings`).
@@ -38,6 +36,7 @@ final class SettingsWindow {
             }
             window = w
             w.center()
+            HistoryThumbs.shared.load() // ready before the History page is first opened
         }
         if let pane, let p = Pane(rawValue: pane) { SettingsModel.shared.select(p) }
         NSApp.activate(ignoringOtherApps: true)
@@ -46,12 +45,12 @@ final class SettingsWindow {
         placeTrafficLights(window!)
     }
 
-    /// Moves the close/minimise/zoom buttons inside the floating sidebar, level with its first line.
+    /// Lowers the close/minimise/zoom buttons into the sidebar's head, where a macOS 27 sidebar window keeps them.
     private static func placeTrafficLights(_ w: NSWindow) {
         guard let close = w.standardWindowButton(.closeButton), let bar = close.superview else { return }
         for (i, k) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
             guard let b = w.standardWindowButton(k) else { continue }
-            b.setFrameOrigin(CGPoint(x: inset + 12 + CGFloat(i) * 20, y: bar.bounds.height - inset - 12 - b.frame.height / 2 - 4))
+            b.setFrameOrigin(CGPoint(x: 18 + CGFloat(i) * 20, y: bar.bounds.height - 22 - b.frame.height / 2))
         }
     }
 }
@@ -59,13 +58,12 @@ final class SettingsWindow {
 private struct SettingsRoot: View {
     var body: some View {
         HStack(spacing: 0) {
+            // macOS 27's sidebar: full height against the window edge, the clearest glass in the window; the page
+            // beside it is frosted further so it reads as the solid part.
             Sidebar()
                 .frame(width: Sidebar.width)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.primary.opacity(0.06)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
-                .padding(SettingsWindow.inset)
-                .padding(.trailing, -SettingsWindow.inset)
             Detail()
+                .background(Color(nsColor: .windowBackgroundColor).opacity(0.45))
         }
         .ignoresSafeArea()
     }
@@ -115,9 +113,9 @@ private final class SettingsModel: ObservableObject {
 private struct Sidebar: View {
     static let width: CGFloat = 200
     static let rowHeight: CGFloat = 32
-    static let top: CGFloat = 40 // under the traffic lights
+    static let top: CGFloat = 46 // under the traffic lights
     @ObservedObject private var m = SettingsModel.shared
-    @AppStorage(Ink.key) private var accent = "system"
+    @ObservedObject private var accent = AccentModel.shared
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -153,7 +151,7 @@ private struct Sidebar: View {
 
 // MARK: - Building blocks
 
-private var ink: Color { Color(nsColor: Ink.adaptive) }
+private var ink: Color { Color(nsColor: Ink.ink) } // a fresh colour each read: SwiftUI caches a dynamic NSColor
 private let cardFill = Color.primary.opacity(0.05)
 
 private enum Pane: String, CaseIterable {
@@ -245,7 +243,7 @@ private struct MenuRow<Value: Hashable>: View {
 
 private struct PaneView: View {
     let pane: Pane
-    @AppStorage(Ink.key) private var accent = "system" // redraws the page in a newly picked accent
+    @ObservedObject private var accent = AccentModel.shared // redraws the page in a newly picked accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -303,27 +301,26 @@ private struct GeneralPane: View {
     }
 }
 
-/// The Mac's own accent choices, as swatches. The first follows macOS (drawn as a colour wheel, as System Settings does).
+/// The accent swatches. Backed by an ObservableObject rather than @AppStorage, which stopped redrawing after a change.
+private final class AccentModel: ObservableObject {
+    static let shared = AccentModel()
+    @Published var id = Ink.current { didSet { UserDefaults.standard.set(id, forKey: Ink.key) } }
+}
+
 private struct AccentPicker: View {
-    @AppStorage(Ink.key) private var accent = "system"
+    @ObservedObject private var m = AccentModel.shared
 
     var body: some View {
         HStack(spacing: 8) {
             ForEach(Ink.choices, id: \.id) { c in
-                Button { withAnimation(.spring(duration: 0.26, bounce: 0.18)) { accent = c.id } } label: {
-                    ZStack {
-                        if let color = c.color {
-                            Circle().fill(Color(nsColor: color))
-                        } else {
-                            Circle().fill(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .pink, .red], center: .center))
-                        }
-                        if accent == c.id { Circle().fill(.white).frame(width: 6, height: 6) }
-                    }
-                    .frame(width: 18, height: 18)
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
-                    .padding(3)
-                    .overlay { if accent == c.id { Circle().strokeBorder(Color.primary.opacity(0.55), lineWidth: 1.5) } }
-                    .contentShape(Circle())
+                Button { withAnimation(.spring(duration: 0.26, bounce: 0.18)) { m.id = c.id } } label: {
+                    Circle().fill(Color(nsColor: c.color))
+                        .overlay { if m.id == c.id { Circle().fill(.white).frame(width: 6, height: 6) } }
+                        .frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.5))
+                        .padding(3)
+                        .overlay { if m.id == c.id { Circle().strokeBorder(Color.primary.opacity(0.55), lineWidth: 1.5) } }
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .help(c.name)
@@ -571,7 +568,7 @@ private let keepOptions: [(String, Int)] = [("1 day", 1), ("3 days", 3), ("1 wee
 
 private struct HistoryPane: View {
     @AppStorage("keepHistoryDays") private var keepDays = 30
-    @StateObject private var t = HistoryThumbs()
+    @ObservedObject private var t = HistoryThumbs.shared
 
     var body: some View {
         Card(footer: "History never leaves this Mac. The latest 10 captures are always kept.") {
@@ -581,6 +578,7 @@ private struct HistoryPane: View {
             }
         }
         .onChange(of: keepDays) { History.prune(); t.load() }
+        .onAppear { t.load() }
         if !t.items.isEmpty {
             Card(title: "Recent") {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
@@ -633,11 +631,19 @@ private struct HistoryThumb: Identifiable {
 }
 
 private final class HistoryThumbs: ObservableObject {
+    static let shared = HistoryThumbs()
     @Published var items: [HistoryThumb] = []
-    init() { load() }
 
+    /// Decodes off the main thread (eight full-size decodes stalled the page change), then swaps in.
     func load() {
-        items = History.all().prefix(8).compactMap { url in
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            let items = thumbs()
+            DispatchQueue.main.async { self.items = items }
+        }
+    }
+
+    private func thumbs() -> [HistoryThumb] {
+        History.all().prefix(8).compactMap { url in
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let t = CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                                                        kCGImageSourceThumbnailMaxPixelSize: 360] as CFDictionary) else { return nil }

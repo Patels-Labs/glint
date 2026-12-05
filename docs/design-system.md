@@ -39,7 +39,7 @@ Two small ideas make an app built on this system recognisable. They stay small o
 - It glides with `motion.glide` and stretches up to 8% along its direction of travel. Every selection that moves between items (the tool lens, a colour ring, a sidebar row) uses the same `motion.glide`, so they all feel alike.
 - Native controls (segmented controls, switches) keep their own selection. Don't add a lens to them.
 
-**Accent: the user's, not ours.** `ink` (the accent) follows the macOS accent colour by default, and the user can pick another in Settings (the Mac's own list: blue, purple, pink, red, orange, yellow, green, graphite). Don't impose a brand colour on people's tools.
+**Accent: the user's, not ours.** `ink` (the accent) follows the macOS accent colour until the user picks one in Settings (the Mac's own hues: blue, purple, red, orange, yellow, green, graphite). No "same as macOS" swatch, and no two swatches close enough to confuse (pink sits too near red, so it's out). Don't impose a brand colour on people's tools.
 - `light` is ink mixed 30% toward white, for glyphs on dark glass; `paper` is ink mixed 88% toward white, a faint tint for glass.
 - Read the accent when drawing, never cache it in a constant: it changes with the setting and with System Settings.
 - Every custom accent uses ink: selection handles, segmented-control selection, primary buttons.
@@ -137,7 +137,9 @@ Start every animation from the current presentation value. Never ignore or queue
 
 ### Settings window
 - **One sheet of glass.** The window is non-opaque with an `NSGlassEffectView` as its content (tinted 40% toward the window background so text reads over anything). This is the place to be generous with glass: it's what makes the app feel like it belongs to the desktop.
-- **A floating sidebar** inset 10 pt inside the window: a brighter panel (6% fill, 0.5 pt white edge, radius 16), not a second glass layer. The traffic lights sit inside it, level with the page title; the app places them and re-places them when the window's key state changes.
+- **A macOS 27 sidebar**, not the floating macOS 26 one: full height against the window's edge, on the clearest glass in the window. The page beside it is frosted further (window background at 45%), so the sidebar reads as the glassy part with no divider line. The traffic lights sit in the sidebar's head; the app places them and re-places them when the window's key state changes.
+- In SwiftUI, settings that redraw the page (the accent) live in an `ObservableObject`, not `@AppStorage`, and colours handed to SwiftUI are fresh `NSColor`s: SwiftUI caches a dynamic `NSColor` and won't redraw when its value changes.
+- Pages load nothing heavy on the main thread when they appear (History decodes thumbnails in the background and keeps them).
 - **Coloured icon tiles**, as in System Settings: each page has a 22 pt rounded tile in its own colour with a white glyph. This is the one place colour is decorative; it makes pages quick to find.
 - One selection shape glides between rows (`motion.glide`). No dot.
 - **Fixed size** (780 × 580). Pages scroll if they're taller; the window never resizes between pages (a resizing window can't be made to feel smooth).

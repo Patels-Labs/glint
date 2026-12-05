@@ -54,21 +54,35 @@ enum Motion {
     }
 }
 
-/// Glint's accent ("ink"): the macOS accent colour by default, or one the user picks in Settings → General.
+/// Glint's accent ("ink"): follows the macOS accent until the user picks one in Settings → General.
 /// `light` is ink lifted for glyphs on dark glass; `paper` is a pale tint for glass. Read them when drawing, not once:
 /// they follow the setting and the system accent.
 enum Ink {
     static let key = "accentColor"
-    /// "system" follows macOS; the rest mirror the Mac's own accent choices.
-    static let choices: [(id: String, name: String, color: NSColor?)] = [
-        ("system", "Same as macOS", nil), ("blue", "Blue", .systemBlue), ("purple", "Purple", .systemPurple),
-        ("pink", "Pink", .systemPink), ("red", "Red", .systemRed), ("orange", "Orange", .systemOrange),
-        ("yellow", "Yellow", .systemYellow), ("green", "Green", .systemGreen), ("graphite", "Graphite", .systemGray),
+    /// The Mac's own accent hues, minus pink (too close to red beside it).
+    static let choices: [(id: String, name: String, color: NSColor)] = [
+        ("blue", "Blue", .systemBlue), ("purple", "Purple", .systemPurple), ("red", "Red", .systemRed),
+        ("orange", "Orange", .systemOrange), ("yellow", "Yellow", .systemYellow), ("green", "Green", .systemGreen),
+        ("graphite", "Graphite", .systemGray),
     ]
 
+    /// The picked choice; until one is picked, the one nearest the Mac's own accent.
+    static var current: String {
+        let d = UserDefaults.standard
+        if let id = d.string(forKey: key), choices.contains(where: { $0.id == id }) { return id }
+        switch d.object(forKey: "AppleAccentColor") as? Int { // unset = blue (multicolour)
+        case -1: return "graphite"
+        case 0, 6: return "red"
+        case 1: return "orange"
+        case 2: return "yellow"
+        case 3: return "green"
+        case 5: return "purple"
+        default: return "blue"
+        }
+    }
+
     static var ink: NSColor {
-        let id = UserDefaults.standard.string(forKey: key) ?? "system"
-        let c = choices.first { $0.id == id }?.color ?? .controlAccentColor
+        let c = choices.first { $0.id == current }!.color
         return c.usingColorSpace(.sRGB) ?? c
     }
     static var light: NSColor { ink.blended(withFraction: 0.3, of: .white) ?? ink }
