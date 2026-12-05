@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var actionItems: [HotkeyAction: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Updates.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = Icon.mark(size: 18)
 
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ActionItem("New Code Card…", mods: []) { CodeCardWindow.shared.show() })
         menu.addItem(ActionItem("Close All Overlays", mods: []) { PopupManager.shared.closeAll() })
         menu.addItem(.separator())
+        if Updates.isConfigured { menu.addItem(ActionItem("Check for Updates…", mods: []) { Updates.checkNow() }) }
         menu.addItem(ActionItem("Settings…", key: ",") { SettingsWindow.show() })
         menu.addItem(NSMenuItem(title: "Quit Glint", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q"))
         menu.delegate = self

@@ -62,8 +62,43 @@ jobs:
           name: Glint-dmg
           path: build/Glint-*.dmg
 
+      # Sparkle: sign the notarized DMG with the update key and describe it in appcast.xml. Installed copies read
+      # releases/latest/download/appcast.xml (SUFeedURL), so attaching it to each release is the whole "server".
+      - name: Write the update appcast
+        if: env.RELEASE == 'true'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          DMG=$(ls build/Glint-*.dmg)
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
+          MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' Resources/Info.plist)
+          KEY="$RUNNER_TEMP/sparkle.key"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" > "$KEY"
+          SIG=$(.build/artifacts/sparkle/Sparkle/bin/sign_update --ed-key-file "$KEY" "$DMG")
+          rm "$KEY"
+          URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$DMG")"
+          cat > build/appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+            <channel>
+              <title>Glint</title>
+              <item>
+                <title>Glint $VERSION</title>
+                <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+                <sparkle:version>$BUILD</sparkle:version>
+                <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>$MIN_OS</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME</sparkle:releaseNotesLink>
+                <enclosure url="$URL" $SIG type="application/octet-stream"/>
+              </item>
+            </channel>
+          </rss>
+          XML
+          cat build/appcast.xml
+
       - name: Attach to GitHub release
         if: env.RELEASE == 'true'
-        run: gh release create "$GITHUB_REF_NAME" build/Glint-*.dmg --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" build/Glint-*.dmg build/appcast.xml --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
