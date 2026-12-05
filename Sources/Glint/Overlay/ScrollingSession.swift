@@ -58,30 +58,29 @@ final class ScrollingSession {
         var barY = ak.minY - 15 - 40
         if barY < screen.frame.minY + 8 { barY = ak.maxY + 15 }
         let bar = Self.panel(CGRect(x: ak.midX - 100, y: barY, width: 200, height: 40), level: 104, clickThrough: false)
-        let barView = NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
-        let cancel = EButton(frame: CGRect(x: 0, y: 0, width: 96, height: 40), title: "Cancel", fill: Palette.capsule, tip: "Cancel (Esc)") { }
-        let finish = EButton(frame: CGRect(x: 104, y: 0, width: 96, height: 40), title: "Done", fill: Palette.selected, tip: "Done (Return)") { }
-        for b in [cancel, finish] { b.layer!.cornerRadius = 20; barView.addSubview(b) }
-        bar.contentView = barView
+        let barView = GlassView(frame: CGRect(x: 0, y: 0, width: 200, height: 40), radius: 20)
+        let cancel = EButton(frame: CGRect(x: 4, y: 4, width: 94, height: 32), title: "Cancel", fill: .clear, tip: "Cancel (Esc)") { }
+        let finish = EButton(frame: CGRect(x: 102, y: 4, width: 94, height: 32), title: "Done", fill: Palette.accent, tip: "Done (Return)") { }
+        for b in [cancel, finish] { b.layer!.cornerRadius = 16; barView.content.addSubview(b) }
+        bar.contentView = Self.host(barView)
 
         // Auto-Scroll pill just above the selection's bottom edge.
         autoPanel = Self.panel(CGRect(x: ak.midX - 60, y: ak.minY + 14, width: 120, height: 24), level: 104, clickThrough: false)
-        let auto = EButton(frame: CGRect(x: 0, y: 0, width: 120, height: 24), title: "Auto-Scroll", fill: Palette.capsule.withAlphaComponent(0.9), tip: "Scroll automatically") { }
+        let autoGlass = GlassView(frame: CGRect(x: 0, y: 0, width: 120, height: 24), radius: 12)
+        let auto = EButton(frame: autoGlass.bounds, title: "Auto-Scroll", fill: .clear, tip: "Scroll automatically") { }
         auto.layer!.cornerRadius = 12
-        autoPanel.contentView = auto
+        autoGlass.content.addSubview(auto)
+        autoPanel.contentView = Self.host(autoGlass)
 
         // Message pill in the middle of the selection.
         messagePanel = Self.panel(CGRect(x: ak.midX - 150, y: ak.midY - 18, width: 300, height: 36), level: 104, clickThrough: true)
-        let pill = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 36))
-        pill.wantsLayer = true
-        pill.layer!.backgroundColor = Palette.capsule.withAlphaComponent(0.92).cgColor
-        pill.layer!.cornerRadius = 18
+        let pill = GlassView(frame: CGRect(x: 0, y: 0, width: 300, height: 36), radius: 18)
         message.font = .systemFont(ofSize: 13, weight: .semibold)
         message.textColor = .white
         message.alignment = .center
         message.frame = CGRect(x: 0, y: 9, width: 300, height: 18)
-        pill.addSubview(message)
-        messagePanel.contentView = pill
+        pill.content.addSubview(message)
+        messagePanel.contentView = Self.host(pill)
 
         // Live preview strip on the left of the selection (right if there's no room).
         let pw = min(170, max(90, rect.width * 0.25))
@@ -96,7 +95,18 @@ final class ScrollingSession {
         finish.handler = { [weak self] in self?.finish(keep: true) }
         auto.handler = { [weak self] in self?.startAutoScroll() }
         for w in windows { w.orderFrontRegardless() }
+        barView.springIn(from: 0.94, dy: 0)
+        autoGlass.springIn(from: 0.94, dy: 0, delay: 0.03)
         show(nil)
+    }
+
+    /// Glass needs a layer-backed host, and these panels float over any app, so they're always dark.
+    private static func host(_ v: NSView) -> NSView {
+        let root = NSView(frame: v.frame)
+        root.wantsLayer = true
+        root.appearance = NSAppearance(named: .darkAqua)
+        root.addSubview(v)
+        return root
     }
 
     private static func panel(_ frame: CGRect, level: Int, clickThrough: Bool) -> NSPanel {
@@ -210,9 +220,9 @@ private final class PreviewView: NSView {
         let card = CGRect(x: 0, y: 0, width: bounds.width, height: min(total, bounds.height))
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: 3), blur: 10, color: CGColor(gray: 0, alpha: 0.5))
-        ctx.addPath(CGPath(roundedRect: card, cornerWidth: 6, cornerHeight: 6, transform: nil)); ctx.setFillColor(Palette.capsule.cgColor); ctx.fillPath()
+        ctx.addPath(CGPath(roundedRect: card, cornerWidth: 10, cornerHeight: 10, transform: nil)); ctx.setFillColor(Palette.capsule.cgColor); ctx.fillPath()
         ctx.restoreGState()
-        ctx.addPath(CGPath(roundedRect: card, cornerWidth: 6, cornerHeight: 6, transform: nil)); ctx.clip()
+        ctx.addPath(CGPath(roundedRect: card, cornerWidth: 10, cornerHeight: 10, transform: nil)); ctx.clip()
         var y = min(0, bounds.height - total) // scrolled so the latest rows stay visible
         for s in slices {
             let h = CGFloat(s.height) * k

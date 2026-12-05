@@ -54,7 +54,7 @@ On first use, Glint asks for:
 - **Screen Recording**, to take screenshots.
 - **Accessibility**, for the popup's hover shortcuts, swipe-to-dismiss, Auto-Scroll, and Esc/Return in the overlays.
 
-Requires macOS 14 or later.
+Requires macOS 26 (Tahoe) or later. Glint 0.4.0 is the last release for macOS 14–25.
 
 ## Build from source
 

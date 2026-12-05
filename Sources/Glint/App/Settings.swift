@@ -158,15 +158,18 @@ struct Shortcut: Equatable {
         return status == noErr && len > 0 ? String(utf16CodeUnits: chars, count: len).uppercased() : "#\(keyCode)"
     }
 
-    /// "⌃⇧4" in Apple's modifier order.
-    var display: String {
-        var s = ""
-        if carbonMods & UInt32(controlKey) != 0 { s += "⌃" }
-        if carbonMods & UInt32(optionKey) != 0 { s += "⌥" }
-        if carbonMods & UInt32(shiftKey) != 0 { s += "⇧" }
-        if carbonMods & UInt32(cmdKey) != 0 { s += "⌘" }
-        return s + keyString
+    /// ["⌃", "⇧", "4"]: each key on its own, modifiers in Apple's order (the Settings keycaps).
+    var keys: [String] {
+        var k: [String] = []
+        if carbonMods & UInt32(controlKey) != 0 { k.append("⌃") }
+        if carbonMods & UInt32(optionKey) != 0 { k.append("⌥") }
+        if carbonMods & UInt32(shiftKey) != 0 { k.append("⇧") }
+        if carbonMods & UInt32(cmdKey) != 0 { k.append("⌘") }
+        return k + [keyString]
     }
+
+    /// "⌃⇧4".
+    var display: String { keys.joined() }
 }
 
 /// Every capture is kept here so popups can be dragged as files, revealed, and restored after closing.

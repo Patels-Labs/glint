@@ -3,6 +3,32 @@ import AppKit
 /// `Glint --demo` / `--demo-editor`: open a popup (or the editor) on a generated sample screenshot, for working on the
 /// UI without capturing your real screen.
 enum Demo {
+    /// Opens one surface on sample content, for working on the UI:
+    /// `--demo` (popup), `--demo-editor`, `--demo-pin`, `--demo-history`, `--demo-toast`,
+    /// `--demo-capture` (Capture Bar with an area selected), `--demo-settings [page name]`.
+    static func launch(_ args: [String]) {
+        func after(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
+        if args.contains("--demo-settings") {
+            let page = after("--demo-settings")
+            SettingsWindow.show(pane: page)
+        } else if args.contains("--demo-capture") {
+            CaptureBar.show { _ in }
+            let s = (NSScreen.screens.last ?? NSScreen.main!).cgBounds
+            CaptureBar.demoSelect(CGRect(x: s.midX - 450, y: s.midY - 260, width: 900, height: 450))
+        } else if args.contains("--demo-toast") {
+            Toast.show("Text has been copied")
+        } else if args.contains("--demo-history") {
+            if History.all().isEmpty, let _ = try? History.save(sample()) {}
+            HistoryPanel.toggle()
+        } else if args.contains("--demo-pin") {
+            let image = sample()
+            guard let url = try? History.save(image) else { return }
+            PinWindow.open(image, url: url, from: nil).pinView.setChrome(visible: true) // show the hover chrome
+        } else {
+            run(editor: args.contains("--demo-editor"))
+        }
+    }
+
     static func run(editor: Bool) {
         let image = sample()
         guard let url = try? History.save(image) else { return }

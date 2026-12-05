@@ -1,9 +1,9 @@
 import AppKit
 import QuartzCore
 
-/// The popup stack: 40pt from the screen edge, first card 100pt up,
-/// newer cards stack upward with a 10pt gap; appear = slide 28pt in + fade with ~6pt overshoot (~240ms);
-/// when a card closes the ones above spring down (~380ms).
+/// The popup stack: 40pt from the screen edge, first card 100pt up, newer cards stack upward with a 10pt gap.
+/// Motion follows the design system: a card springs in from the edge (bouncy), the stack reflows (smooth),
+/// a closed card shrinks and fades (quick).
 final class PopupManager {
     static let shared = PopupManager()
 
@@ -26,10 +26,12 @@ final class PopupManager {
         layout(except: card)
 
         let target = PopupCard.windowFrame(forCard: slot(stacked.count - 1))
-        card.setFrame(target.offsetBy(dx: Settings.popupOnLeft ? -Self.slideIn : Self.slideIn, dy: 0), display: false)
+        let dx = Motion.reduced ? 0 : Self.slideIn
+        card.setFrame(target.offsetBy(dx: Settings.popupOnLeft ? -dx : dx, dy: 0), display: false)
         card.alphaValue = 0
         card.orderFrontRegardless()
-        Tween.run(card, to: target, alpha: 1, duration: 0.36, curve: Tween.backOut(2.2), alphaCurve: { min(1, $0 * 1.4) })
+        Tween.run(card, to: target, alpha: 1, motion: .bouncy, alphaCurve: { min(1, $0 * 2.5) })
+        card.cardView.springIn(from: 0.94, dy: 0)
         card.startAutoClose()
         HoverKeys.shared.install()
         return card
@@ -47,7 +49,7 @@ final class PopupManager {
     func layout(except skip: PopupCard? = nil) {
         for (i, card) in stacked.enumerated() where card !== skip {
             let target = PopupCard.windowFrame(forCard: slot(i))
-            if card.frame != target { Tween.run(card, to: target, duration: 0.5, curve: Tween.backOut(0.4)) }
+            if card.frame != target { Tween.run(card, to: target, motion: .smooth) }
         }
     }
 
@@ -98,10 +100,13 @@ final class PopupManager {
         card.cardView.closeQuickLook()
         closedURLs.append(card.url)
         let off = card.frame.offsetBy(dx: (Settings.popupOnLeft ? -1 : 1) * (PopupCard.size.width + Self.edge + 20), dy: 0)
-        // Slide-out stays opaque early and fades as it goes.
-        Tween.run(card, to: slide ? off : card.frame, alpha: 0, duration: slide ? 0.6 : 0.28, curve: { $0 * $0 },
-                  alphaCurve: slide ? { $0 * $0 } : { $0 }) {
-            card.orderOut(nil)
+        if slide && !Motion.reduced {
+            // Slide-out accelerates toward the edge, opaque early, fading as it goes.
+            Tween.run(card, to: off, alpha: 0, duration: 0.5, curve: { $0 * $0 }, alphaCurve: { $0 * $0 }) { card.orderOut(nil) }
+        } else {
+            // Shrink a little and fade where it is.
+            card.cardView.springOut(to: 0.97)
+            Tween.run(card, to: card.frame, alpha: 0, duration: Motion.quick.spec.duration, curve: { $0 }, alphaCurve: { $0 }) { card.orderOut(nil) }
         }
         layout()
     }
@@ -137,7 +142,7 @@ final class PopupManager {
         card.isClosing = true
         card.pauseAutoClose()
         card.cardView.confirm(save: save)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in // let the glint finish
             card.cardView.hideCurtain()
             self?.close(card, slide: true)
         }
@@ -172,7 +177,7 @@ final class PopupManager {
         card.pauseAutoClose()
         var r = card.cardFrame
         r.origin.y = vf.minY - (PopupCard.size.height - 30)
-        Tween.run(card, to: PopupCard.windowFrame(forCard: r), duration: 0.3, curve: Tween.easeInOut)
+        Tween.run(card, to: PopupCard.windowFrame(forCard: r), motion: .smooth)
         layout()
     }
 
@@ -225,7 +230,36 @@ enum Tween {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    /// Runs a design-system spring over its settle time.
+    static func run(_ w: NSWindow, to frame: CGRect, alpha: CGFloat? = nil, motion: Motion,
+                    alphaCurve: @escaping (Double) -> Double = { min(1, $0 * 1.6) }, done: (() -> Void)? = nil) {
+        run(w, to: frame, alpha: alpha, duration: motion.settle, curve: motion.curve, alphaCurve: alphaCurve, done: done)
+    }
+
     static func cancel(_ w: NSWindow) { active.removeValue(forKey: ObjectIdentifier(w))?.invalidate() }
+
+    /// Springs a view's frame (glass views resize properly, unlike a layer transform).
+    /// `tick` runs after each step with the spring's value k (0 → 1, may overshoot) and the linear progress p.
+    static func run(_ v: NSView, to frame: CGRect, motion: Motion, tick: ((CGFloat, CGFloat) -> Void)? = nil) {
+        cancel(v)
+        let from = v.frame, start = CACurrentMediaTime(), duration = motion.settle
+        let step: (Double) -> Void = { p in
+            let k = CGFloat(motion.curve(p))
+            v.frame = CGRect(x: from.minX + (frame.minX - from.minX) * k, y: from.minY + (frame.minY - from.minY) * k,
+                             width: from.width + (frame.width - from.width) * k, height: from.height + (frame.height - from.height) * k).integral
+            tick?(k, CGFloat(p))
+        }
+        step(0)
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { t in
+            let p = min(1, (CACurrentMediaTime() - start) / duration)
+            step(p)
+            if p >= 1 { t.invalidate(); active[ObjectIdentifier(v)] = nil }
+        }
+        active[ObjectIdentifier(v)] = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    static func cancel(_ v: NSView) { active.removeValue(forKey: ObjectIdentifier(v))?.invalidate() }
 
     /// Ease-out with overshoot; `s` sets how far past the target it goes (0 = none).
     static func backOut(_ s: Double) -> (Double) -> Double { { t in let u = t - 1; return 1 + (s + 1) * u * u * u + s * u * u } }

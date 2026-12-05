@@ -20,6 +20,14 @@ enum SelfTest {
                                  in: CGRect(x: 0, y: 0, width: 100, height: 100), scale: 1)
               == CGRect(x: 0, y: 0, width: 11, height: 11), "integral")
 
+        // Motion springs: start at 0, end at 1; bouncy overshoots, snap never does.
+        for m in [Motion.snap, .quick, .smooth, .bouncy, .push] {
+            check(abs(m.curve(0)) < 1e-9 && abs(m.curve(1) - 1) < 0.002, "spring \(m) ends at 1")
+        }
+        let samples = (0...100).map { Double($0) / 100 }
+        check(Motion.reduced || samples.contains { Motion.bouncy.curve($0) > 1.01 }, "bouncy overshoots") // Reduce Motion: no bounce
+        check(!samples.contains { Motion.snap.curve($0) > 1.0001 }, "snap never overshoots")
+
         var c = DateComponents(); (c.year, c.month, c.day, c.hour, c.minute, c.second) = (2026, 10, 15, 9, 5, 7)
         let date = Calendar.current.date(from: c)!
         check(Output.fileName(for: date) == "Glint 2026-10-15 at 09.05.07.png", "fileName")

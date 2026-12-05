@@ -6,7 +6,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     weak var editor: Editor!
     var selection: Int? { didSet { if selection != oldValue { needsDisplay = true; editor.selectionChanged() } } }
 
-    private enum Drag { case create(Int), move(Int, Item, CGPoint), handle(Int, Int, Item), cropMove(CGRect, CGPoint), cropHandle(Int, CGRect) }
+    private enum Drag { case create(Int), move(Int, Item, CGPoint), handle(Int, Int, Item), cropMove(CGRect, CGPoint), cropHandle(Int, CGRect, CGPoint) }
     private var drag: Drag?
     private var before: Doc?
 
@@ -23,6 +23,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private var mag: CGFloat { enclosingScrollView?.magnification ?? 1 }
     /// Image-space offset on the canvas (the background tool pads around the image; crop mode shows the bare image).
     var origin: CGPoint { editor.crop != nil ? .zero : doc.layout.origin }
+
+    /// Whether a press just outside the canvas (within reach of the crop frame's grab zone) belongs to it.
+    func claimsAround(_ p: CGPoint) -> Bool {
+        editor.crop != nil && bounds.insetBy(dx: -20 / mag, dy: -20 / mag).contains(p)
+    }
 
     func imagePoint(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
@@ -323,42 +328,59 @@ final class CanvasView: NSView, NSTextViewDelegate {
          CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.midY)]
     }
 
+    /// Which handle (0–7, clockwise from the top-left corner, as `cropHandles`) a point grabs. The zone is generous,
+    /// as in Photos and Preview: 14 pt either side of every edge, and a corner along the full length of its bracket.
+    private func cropHit(_ r: CGRect, _ p: CGPoint) -> Int? {
+        let s = 14 / mag, arm = 30 / mag
+        guard p.x > r.minX - s, p.x < r.maxX + s, p.y > r.minY - s, p.y < r.maxY + s else { return nil }
+        let l = abs(p.x - r.minX) < s, rt = abs(p.x - r.maxX) < s, t = abs(p.y - r.minY) < s, b = abs(p.y - r.maxY) < s
+        guard l || rt || t || b else { return nil }
+        // Corners first: nearest corner wins when a small frame's zones overlap.
+        let corners = [(0, CGPoint(x: r.minX, y: r.minY)), (2, CGPoint(x: r.maxX, y: r.minY)),
+                       (4, CGPoint(x: r.maxX, y: r.maxY)), (6, CGPoint(x: r.minX, y: r.maxY))]
+            .filter { abs(p.x - $0.1.x) < arm && abs(p.y - $0.1.y) < arm }
+        if let c = corners.min(by: { hypot($0.1.x - p.x, $0.1.y - p.y) < hypot($1.1.x - p.x, $1.1.y - p.y) }) { return c.0 }
+        return t ? 1 : rt ? 3 : b ? 5 : 7
+    }
+
     private func cropMouseDown(_ event: NSEvent) {
         guard let crop = editor.crop else { return }
         let p = imagePoint(event)
-        if let k = cropHandles(crop.rect).firstIndex(where: { hypot($0.x - p.x, $0.y - p.y) < 12 / mag }) {
-            drag = .cropHandle(k, crop.rect)
+        if let k = cropHit(crop.rect, p) {
+            drag = .cropHandle(k, crop.rect, p)
         } else if crop.rect.contains(p) {
             drag = .cropMove(crop.rect, p)
         } else { // drag out a new rect from here
             editor.crop?.rect = CGRect(origin: p, size: .zero)
-            drag = .cropHandle(4, CGRect(origin: p, size: .zero))
+            drag = .cropHandle(4, CGRect(origin: p, size: .zero), p)
         }
     }
 
     private func cropMouseDragged(_ event: NSEvent) {
         guard let drag, let crop = editor.crop else { return }
         let bounds = CGRect(origin: .zero, size: doc.imageSize)
-        var p = imagePoint(event)
-        let snap = crop.snap && !event.modifierFlags.contains(.command)
-        if snap {
-            let d = 10 / mag
-            for x in [bounds.minX, bounds.maxX] where abs(p.x - x) < d { p.x = x }
-            for y in [bounds.minY, bounds.maxY] where abs(p.y - y) < d { p.y = y }
+        let p = imagePoint(event)
+        let snapOn = crop.snap && !event.modifierFlags.contains(.command)
+        /// An edge's new position: snapped to the image edge when close, and kept on the image.
+        func edge(_ v: CGFloat, _ hi: CGFloat) -> CGFloat {
+            var v = v
+            if snapOn { for e in [0, hi] where abs(v - e) < 10 / mag { v = e } }
+            return min(max(v, 0), hi)
         }
-        p.x = min(max(p.x, 0), bounds.width); p.y = min(max(p.y, 0), bounds.height)
         var r: CGRect
         switch drag {
         case .cropMove(let orig, let start):
             r = orig.offsetBy(dx: p.x - start.x, dy: p.y - start.y)
             r.origin.x = min(max(r.minX, 0), bounds.width - r.width)
             r.origin.y = min(max(r.minY, 0), bounds.height - r.height)
-        case .cropHandle(let k, let orig):
+        case .cropHandle(let k, let orig, let start):
+            // Edges move by how far the pointer moved, so grabbing a little off the line doesn't make it jump.
+            let dx = p.x - start.x, dy = p.y - start.y
             var (x0, y0, x1, y1) = (orig.minX, orig.minY, orig.maxX, orig.maxY)
-            if [0, 6, 7].contains(k) { x0 = p.x }
-            if [2, 3, 4].contains(k) { x1 = p.x }
-            if [0, 1, 2].contains(k) { y0 = p.y }
-            if [4, 5, 6].contains(k) { y1 = p.y }
+            if [0, 6, 7].contains(k) { x0 = edge(orig.minX + dx, bounds.width) }
+            if [2, 3, 4].contains(k) { x1 = edge(orig.maxX + dx, bounds.width) }
+            if [0, 1, 2].contains(k) { y0 = edge(orig.minY + dy, bounds.height) }
+            if [4, 5, 6].contains(k) { y1 = edge(orig.maxY + dy, bounds.height) }
             r = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
             if let ratio = crop.ratio, r.width > 0 { // keep the side opposite the dragged handle fixed
                 if k == 1 || k == 5 { r.size.width = r.height * ratio; r.origin.x = orig.midX - r.width / 2 }
@@ -374,6 +396,29 @@ final class CanvasView: NSView, NSTextViewDelegate {
         editor.crop?.rect = r.integral.intersection(bounds)
         editor.cropChanged()
         needsDisplay = true
+    }
+
+    /// Shows what a press will do: resize arrows over a handle's zone, an open hand inside, a crosshair outside.
+    override func mouseMoved(with event: NSEvent) {
+        guard let r = editor.crop?.rect else { return NSCursor.arrow.set() }
+        let p = imagePoint(event)
+        let cursor: NSCursor
+        switch cropHit(r, p) {
+        case 0, 4: cursor = .frameResize(position: .topLeft, directions: .all)
+        case 2, 6: cursor = .frameResize(position: .topRight, directions: .all)
+        case 1, 5: cursor = .resizeUpDown
+        case 3, 7: cursor = .resizeLeftRight
+        default: cursor = r.contains(p) ? .openHand : .crosshair
+        }
+        cursor.set()
+    }
+
+    override func mouseExited(with event: NSEvent) { NSCursor.arrow.set() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     private func drawCrop(_ ctx: CGContext) {

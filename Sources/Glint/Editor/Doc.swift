@@ -56,7 +56,7 @@ struct Item {
     }
 }
 
-/// Glint's design tokens: neutral dark grays and one accent (the blue from the top of the app icon). Chrome colors are device RGB so
+/// Glint's design tokens: neutral dark grays and one accent (Ink: the macOS accent, or the one picked in Settings). Chrome colors are device RGB so
 /// they render as specified next to other apps' windows.
 enum Palette {
     static func hex(_ v: Int, _ a: CGFloat = 1) -> NSColor {
@@ -73,9 +73,16 @@ enum Palette {
 
     // Surfaces, darkest to lightest.
     static let canvas = dev(0x141414)      // behind the image in the editor
+    /// The editor canvas: `canvas` with a faint dot grid every 18pt.
+    static let canvasPattern = NSColor(patternImage: NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+        canvas.setFill(); r.fill()
+        NSColor(white: 1, alpha: 0.06).setFill()
+        NSBezierPath(ovalIn: CGRect(x: 8.5, y: 8.5, width: 1.5, height: 1.5)).fill()
+        return true
+    })
     static let chrome = dev(0x1C1C1E)      // window and title bar
     static let capsule = dev(0x2A2A2C)     // floating panels: tool rail, inspector, popup frame, overlay bars
-    static let button = dev(0x3A3A3C)      // secondary buttons and chips
+    static let button = NSColor(white: 1, alpha: 0.1) // secondary buttons and chips: a faint fill that sits on glass
     static let secondary = button
     static let pill = capsule
     static let cropCanvas = dev(0x2C2C2E)
@@ -86,10 +93,11 @@ enum Palette {
     static let icon = dev(0xEBEBF0)
     static let muted = dev(0x9A9AA0)
 
-    // Accent: the blue from the app icon. Selection handles and halos use it too.
-    static let selected = dev(0x3D8BFF)
-    static let accent = selected
-    static let handle = hex(0x3D8BFF), halo = hex(0x3D8BFF, 0.45)
+    // Accent: ink, from the app icon (design system §5). Selection handles keep the brighter blue to read on any image.
+    static var selected: NSColor { Ink.ink }
+    static var accent: NSColor { Ink.ink }
+    static var handle: NSColor { Ink.light }
+    static var halo: NSColor { Ink.light.withAlphaComponent(0.45) }
 }
 
 struct Background: Equatable {

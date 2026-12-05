@@ -40,14 +40,80 @@ final class EButton: NSButton {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
-    @objc private func fire() { if let h = handlerWithSelf { h(self) } else { handler() } }
+
+    // Clear buttons get a soft fill under the pointer (motion.snap).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { hover(true) }
+    override func mouseExited(with event: NSEvent) { hover(false) }
+    private func hover(_ on: Bool) {
+        guard let layer, fill.alphaComponent == 0, isEnabled else { return }
+        let to = (on ? NSColor(white: 1, alpha: 0.12) : NSColor.clear).cgColor
+        let a = Motion.snap.animation("backgroundColor")
+        a.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+        a.toValue = to
+        layer.backgroundColor = to
+        layer.add(a, forKey: "hover")
+    }
+
+    @objc private func fire() {
+        if let h = handlerWithSelf { h(self) } else { handler() }
+        // A menu opened by the handler swallows mouseExited: re-check where the pointer is now.
+        if let w = window { hover(bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))) }
+    }
 }
 
-/// The tool rail's tool column: 36×32 cells stacked vertically, the selected tool on an accent tile.
+/// The tool rail's tool column: 36×32 cells stacked vertically. The selected tool sits under the lens (a raised clear
+/// tile) with an ink glyph; the lens slides between tools.
 final class ToolStrip: NSView, NSViewToolTipOwner {
     static let cell = CGSize(width: 36, height: 32)
     var onSelect: ((Tool) -> Void)?
-    var selected = Tool.arrow { didSet { needsDisplay = true } }
+    var selected = Tool.arrow { didSet { needsDisplay = true; moveLens(from: oldValue) } }
+    private let lens = NSView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        lens.wantsLayer = true
+        Lens.style(lens.layer!, radius: 9)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The lens lives just under the strip in its superview, so the glyphs draw on top of it.
+    override func viewDidMoveToSuperview() {
+        lens.removeFromSuperview()
+        superview?.addSubview(lens, positioned: .below, relativeTo: self)
+        placeLens()
+    }
+    override func setFrameOrigin(_ p: NSPoint) { super.setFrameOrigin(p); placeLens() }
+    private func lensFrame(_ t: Tool) -> CGRect {
+        guard let superview, let i = Tool.toolbar.firstIndex(of: t) else { return .zero }
+        return convert(rect(i).insetBy(dx: 3, dy: 2), to: superview)
+    }
+    private func placeLens() { lens.frame = lensFrame(selected); lens.isHidden = !Tool.toolbar.contains(selected) }
+
+    /// Slides with motion.glide and stretches up to 8% along the way (stretch.lens).
+    private func moveLens(from old: Tool) {
+        let from = lensFrame(old), to = lensFrame(selected)
+        placeLens()
+        guard let l = lens.layer, from != .zero, from != to, !lens.isHidden else { return }
+        let slide = Motion.glide.animation("position")
+        slide.fromValue = l.presentation()?.position ?? from.origin
+        slide.toValue = l.position
+        l.add(slide, forKey: "slide")
+        guard !Motion.reduced else { return }
+        let c = CGPoint(x: to.width / 2, y: to.height / 2), k = min(1.08, 1 + abs(to.minY - from.minY) / 400)
+        func scaleY(_ s: CGFloat) -> CATransform3D {
+            CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(c.x, c.y, 0), 1 / s.squareRoot(), s, 1), -c.x, -c.y, 0)
+        }
+        let stretch = CAKeyframeAnimation(keyPath: "transform")
+        stretch.values = [scaleY(1), scaleY(k), scaleY(1)].map { NSValue(caTransform3D: $0) }
+        stretch.keyTimes = [0, 0.4, 1]
+        stretch.duration = slide.duration
+        l.add(stretch, forKey: "stretch")
+    }
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -72,11 +138,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     override func draw(_ dirtyRect: NSRect) {
         for (i, t) in Tool.toolbar.enumerated() {
             let r = rect(i)
-            if t == selected {
-                Palette.accent.setFill()
-                NSBezierPath(roundedRect: r.insetBy(dx: 3, dy: 2), xRadius: 8, yRadius: 8).fill()
-            }
-            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? .white : Palette.icon) else { continue }
+            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? Ink.light : Palette.icon) else { continue }
             img.draw(in: CGRect(x: (r.midX - 9).rounded(), y: (r.midY - 9).rounded(), width: 18, height: 18)) // whole pixels: no blur
         }
     }
@@ -87,33 +149,42 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     }
 }
 
-/// A floating rounded panel over the canvas (tool rail, inspector, zoom chip, background panel).
+/// A floating glass panel over the canvas (tool rail, inspector, zoom chip). Short panels are capsules.
 final class FloatingPanel: NSView {
+    private let glass = GlassView(frame: .zero, radius: 16)
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer!.backgroundColor = Palette.capsule.withAlphaComponent(0.97).cgColor
-        layer!.cornerRadius = 12
-        layer!.cornerCurve = .continuous
-        layer!.borderWidth = 0.5
-        layer!.borderColor = Palette.panelBorder.cgColor
-        shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.35); s.shadowBlurRadius = 14; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
+        glass.frame = bounds
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
     }
     required init?(coder: NSCoder) { fatalError() }
+    override func layout() { super.layout(); glass.radius = min(18, bounds.height / 2) }
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
 /// Inline color row for the inspector: the swatches plus a custom-color wheel; the current color gets a ring.
 final class SwatchRow: NSView {
-    private let current: NSColor
-    private let pick: (NSColor?) -> Void
+    private(set) var current: NSColor
+    var pick: (NSColor?) -> Void
     private static let pitch: CGFloat = 22
+    private let ring = CAShapeLayer()
 
     init(current: NSColor, pick: @escaping (NSColor?) -> Void) {
         self.current = current
         self.pick = pick
         super.init(frame: CGRect(x: 0, y: 0, width: CGFloat(Palette.swatches.count + 1) * Self.pitch, height: 26))
+        wantsLayer = true
+        ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 20, height: 20), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = Palette.icon.cgColor
+        ring.lineWidth = 1.5
+        ring.bounds = CGRect(x: 0, y: 0, width: 20, height: 20)
+        layer!.addSublayer(ring)
+        placeRing(animated: false)
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -121,13 +192,43 @@ final class SwatchRow: NSView {
 
     private func rect(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * Self.pitch + 4, y: 6, width: 14, height: 14) }
 
+    /// The ring glides to the new colour (motion.glide), the same way the tool lens moves.
+    func setCurrent(_ c: NSColor) {
+        current = c
+        placeRing(animated: true)
+    }
+
+    private func placeRing(animated: Bool) {
+        let i = Palette.swatches.firstIndex { $0.usingColorSpace(.sRGB) == current.usingColorSpace(.sRGB) }
+        ring.isHidden = i == nil
+        guard let i else { return }
+        let r = rect(i)
+        let to = CGPoint(x: r.midX, y: r.midY) // the layer is flipped with its view
+        guard animated, !ring.isHidden else {
+            CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
+            return
+        }
+        let from = ring.presentation()?.position ?? ring.position
+        let a = Motion.hop.animation("position")
+        a.fromValue = from
+        a.toValue = to
+        CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
+        ring.add(a, forKey: "hop")
+        guard !Motion.reduced else { return }
+        // It stretches along the way and settles round, so it reads as something moving, not a shape being redrawn.
+        let k = min(1.25, 1 + abs(to.x - from.x) / 200)
+        let stretch = CAKeyframeAnimation()
+        stretch.keyPath = "transform"
+        stretch.values = [(1.0, 1.0), (k, 1 / k.squareRoot()), (1.0, 1.0)].map { NSValue(caTransform3D: CATransform3DMakeScale($0.0, $0.1, 1)) }
+        stretch.keyTimes = [0, 0.35, 1]
+        stretch.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
+        stretch.duration = 0.3
+        ring.add(stretch, forKey: "stretch")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         for (i, c) in Palette.swatches.enumerated() {
             let r = rect(i)
-            if c.usingColorSpace(.sRGB) == current.usingColorSpace(.sRGB) {
-                Palette.icon.setStroke()
-                let ring = NSBezierPath(ovalIn: r.insetBy(dx: -3, dy: -3)); ring.lineWidth = 1.5; ring.stroke()
-            }
             c.setFill(); NSBezierPath(ovalIn: r).fill()
             NSColor(white: 1, alpha: 0.18).setStroke(); NSBezierPath(ovalIn: r.insetBy(dx: 0.25, dy: 0.25)).stroke()
         }
@@ -222,6 +323,7 @@ final class ActionSlider: NSSlider {
         self.init(frame: .zero)
         self.minValue = minValue; self.maxValue = maxValue; doubleValue = value
         isContinuous = true
+        trackFillColor = Ink.light // ink, not the system accent
         self.target = self
         self.action = #selector(changed)
     }
@@ -361,5 +463,30 @@ final class ResizeView: NSView {
         edited(window?.firstResponder === h.currentEditor() ? h : w)
         guard w.integerValue > 0, h.integerValue > 0, w.integerValue <= 20000, h.integerValue <= 20000 else { return NSSound.beep() }
         done(w.integerValue, h.integerValue)
+    }
+}
+
+/// A borderless field whose text sits centred vertically (a plain NSTextField draws it at the top of its box), for
+/// numbers in a capsule well.
+final class CenteredField: NSTextField {
+    override class var cellClass: AnyClass? { get { CenteredFieldCell.self } set {} }
+}
+
+final class CenteredFieldCell: NSTextFieldCell {
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        var r = super.drawingRect(forBounds: rect)
+        guard let font else { return r }
+        let h = ceil(font.ascender - font.descender + font.leading)
+        if h < r.height { r.origin.y += ((r.height - h) / 2).rounded(); r.size.height = h }
+        return r
+    }
+
+    // The field editor (while typing) goes in the same centred box.
+    override func edit(withFrame rect: NSRect, in v: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: drawingRect(forBounds: rect), in: v, editor: editor, delegate: delegate, event: event)
+    }
+
+    override func select(withFrame rect: NSRect, in v: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+        super.select(withFrame: drawingRect(forBounds: rect), in: v, editor: editor, delegate: delegate, start: start, length: length)
     }
 }

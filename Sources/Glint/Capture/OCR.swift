@@ -48,19 +48,19 @@ enum Toast {
         p.level = .statusBar
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        let v = NSView(frame: CGRect(origin: .zero, size: size))
-        v.wantsLayer = true
-        v.layer!.backgroundColor = Palette.capsule.withAlphaComponent(0.97).cgColor
-        v.layer!.borderWidth = 0.5
-        v.layer!.borderColor = Palette.panelBorder.cgColor
-        v.layer!.cornerRadius = size.height / 2
+        let root = NSView(frame: CGRect(origin: .zero, size: size))
+        root.wantsLayer = true
+        let v = GlassView(frame: root.bounds, radius: size.height / 2)
         label.frame.origin = CGPoint(x: 22, y: (size.height - label.frame.height) / 2)
-        v.addSubview(label)
-        p.contentView = v
+        v.content.addSubview(label)
+        root.addSubview(v)
+        p.contentView = root
+        p.appearance = NSAppearance(named: .darkAqua)
         p.alphaValue = 0
         p.orderFrontRegardless()
         panel = p
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.2; p.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup { $0.duration = Motion.quick.spec.duration; p.animator().alphaValue = 1 }
+        v.springIn(from: 0.9, dy: -8) // rises into place (motion.bouncy)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
             guard panel === p else { return }
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; p.animator().alphaValue = 0 }) { p.orderOut(nil) }
