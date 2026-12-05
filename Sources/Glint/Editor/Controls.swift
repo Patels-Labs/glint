@@ -94,12 +94,12 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     }
     private func placeLens() { lens.frame = lensFrame(selected); lens.isHidden = !Tool.toolbar.contains(selected) }
 
-    /// Slides with motion.snap and stretches up to 8% along the way (stretch.lens).
+    /// Slides with motion.glide and stretches up to 8% along the way (stretch.lens).
     private func moveLens(from old: Tool) {
         let from = lensFrame(old), to = lensFrame(selected)
         placeLens()
         guard let l = lens.layer, from != .zero, from != to, !lens.isHidden else { return }
-        let slide = Motion.snap.animation("position")
+        let slide = Motion.glide.animation("position")
         slide.fromValue = l.presentation()?.position ?? from.origin
         slide.toValue = l.position
         l.add(slide, forKey: "slide")
@@ -168,14 +168,23 @@ final class FloatingPanel: NSView {
 
 /// Inline color row for the inspector: the swatches plus a custom-color wheel; the current color gets a ring.
 final class SwatchRow: NSView {
-    private let current: NSColor
-    private let pick: (NSColor?) -> Void
+    private(set) var current: NSColor
+    var pick: (NSColor?) -> Void
     private static let pitch: CGFloat = 22
+    private let ring = CAShapeLayer()
 
     init(current: NSColor, pick: @escaping (NSColor?) -> Void) {
         self.current = current
         self.pick = pick
         super.init(frame: CGRect(x: 0, y: 0, width: CGFloat(Palette.swatches.count + 1) * Self.pitch, height: 26))
+        wantsLayer = true
+        ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 20, height: 20), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = Palette.icon.cgColor
+        ring.lineWidth = 1.5
+        ring.bounds = CGRect(x: 0, y: 0, width: 20, height: 20)
+        layer!.addSublayer(ring)
+        placeRing(animated: false)
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
@@ -183,13 +192,32 @@ final class SwatchRow: NSView {
 
     private func rect(_ i: Int) -> CGRect { CGRect(x: CGFloat(i) * Self.pitch + 4, y: 6, width: 14, height: 14) }
 
+    /// The ring glides to the new colour (motion.glide), the same way the tool lens moves.
+    func setCurrent(_ c: NSColor) {
+        current = c
+        placeRing(animated: true)
+    }
+
+    private func placeRing(animated: Bool) {
+        let i = Palette.swatches.firstIndex { $0.usingColorSpace(.sRGB) == current.usingColorSpace(.sRGB) }
+        ring.isHidden = i == nil
+        guard let i else { return }
+        let r = rect(i)
+        let to = CGPoint(x: r.midX, y: r.midY) // the layer is flipped with its view
+        guard animated, !ring.isHidden else {
+            CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
+            return
+        }
+        let a = Motion.glide.animation("position")
+        a.fromValue = ring.presentation()?.position ?? ring.position
+        a.toValue = to
+        CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
+        ring.add(a, forKey: "glide")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         for (i, c) in Palette.swatches.enumerated() {
             let r = rect(i)
-            if c.usingColorSpace(.sRGB) == current.usingColorSpace(.sRGB) {
-                Palette.icon.setStroke()
-                let ring = NSBezierPath(ovalIn: r.insetBy(dx: -3, dy: -3)); ring.lineWidth = 1.5; ring.stroke()
-            }
             c.setFill(); NSBezierPath(ovalIn: r).fill()
             NSColor(white: 1, alpha: 0.18).setStroke(); NSBezierPath(ovalIn: r.insetBy(dx: 0.25, dy: 0.25)).stroke()
         }

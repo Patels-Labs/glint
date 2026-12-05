@@ -5,12 +5,13 @@ import QuartzCore
 
 /// Spring tokens. One (duration, bounce) pair each, the same numbers SwiftUI and Core Animation take.
 enum Motion {
-    case snap, quick, smooth, bouncy, push
+    case snap, quick, glide, smooth, bouncy, push
 
     var spec: (duration: Double, bounce: Double) {
         switch self {
         case .snap: (0.12, 0)
         case .quick: (0.25, 0)
+        case .glide: (0.35, 0.1) // a selection moving to its new item
         case .smooth: (0.35, 0.05)
         case .bouncy: (0.4, 0.2)
         case .push: (0.45, 0.1)

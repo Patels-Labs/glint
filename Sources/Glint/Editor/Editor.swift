@@ -257,7 +257,9 @@ final class Editor: NSObject, NSWindowDelegate {
     }
 
     /// Sizes the inspector to its content (tool options or crop controls), centred at the bottom of the canvas.
-    private func layoutInspector() {
+    /// `animated`: the glass springs from its old frame to the new one (motion.glide).
+    private func layoutInspector(animated: Bool = false) {
+        let old = inspector.frame
         let content = crop != nil ? cropTools : options
         let w = content.frame.width
         inspector.isHidden = w == 0
@@ -266,6 +268,15 @@ final class Editor: NSObject, NSWindowDelegate {
         // Centred on the canvas, but never under the tool rail. If it can't fit, the window grows to fit it.
         let area = scroll.frame, iw = inspector.frame.width, lo = rail.frame.maxX + 12
         inspector.frame.origin = CGPoint(x: max(lo, min((area.midX - iw / 2).rounded(), area.maxX - 12 - iw)), y: 12)
+        if animated && !Motion.reduced && old.width > 0 && old != inspector.frame {
+            let target = inspector.frame
+            inspector.frame = old
+            content.frame.origin.x = (old.width - content.frame.width) / 2 // stays centred while the glass resizes
+            content.autoresizingMask = [.minXMargin, .maxXMargin]
+            Tween.run(inspector, to: target, motion: .glide)
+        } else {
+            Tween.cancel(inspector)
+        }
         let need = (lo + iw + 12 + (root.bounds.width - area.maxX)).rounded(.up)
         if window.minSize.width < need { window.minSize.width = need }
         if window.frame.width < need {
@@ -289,7 +300,6 @@ final class Editor: NSObject, NSWindowDelegate {
         UserDefaults.standard.set(t.rawValue, forKey: "editorTool")
         if t != .select { canvas.selection = nil }
         rebuildOptions()
-        inspector.springIn(from: 0.97, dy: -4, motion: .smooth) // the new tool's options rise out of the bottom edge
     }
 
     var selectedItem: Item? { canvas.selection.flatMap { doc.items.indices.contains($0) ? doc.items[$0] : nil } }
@@ -306,7 +316,13 @@ final class Editor: NSObject, NSWindowDelegate {
     }
 
     /// Option buttons for the selected object's tool, or the current tool (color first).
+    private var swatchRow: SwatchRow?
+
+    /// A fingerprint of the option bar's layout: when it's unchanged, a rebuild shows nothing new and nothing moves.
+    private var optionsLayout: [String] { options.subviews.map { "\(type(of: $0))\($0.frame.minX)/\($0.frame.width)" } }
+
     func rebuildOptions() {
+        let before = optionsLayout, wasShown = !inspector.isHidden && crop == nil
         options.subviews.forEach { $0.removeFromSuperview() }
         let t = selectedItem?.tool ?? tool
         var x: CGFloat = 0
@@ -327,11 +343,25 @@ final class Editor: NSObject, NSWindowDelegate {
         }
         defer {
             options.frame.size = CGSize(width: max(0, x - 4), height: 26)
-            layoutInspector()
+            // A different set of options: the bar's glass springs to its new width and the new options fade in.
+            let changed = wasShown && optionsLayout != before
+            layoutInspector(animated: changed)
+            if changed && !Motion.reduced {
+                options.alphaValue = 0
+                NSAnimationContext.runAnimationGroup { c in
+                    c.duration = 0.25
+                    c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    options.animator().alphaValue = 1
+                }
+            }
         }
         let hasColor: Set<Tool> = [.rect, .filledRect, .ellipse, .line, .arrow, .text, .counter, .pencil, .marker]
         if hasColor.contains(t) {
-            add(SwatchRow(current: color) { [weak self] c in if let c { self?.setColor(c) } else { self?.openColorPanel() } })
+            // One swatch row for the editor's life, so its ring can glide between colours.
+            let row = swatchRow ?? SwatchRow(current: color) { [weak self] c in if let c { self?.setColor(c) } else { self?.openColorPanel() } }
+            swatchRow = row
+            if row.current.usingColorSpace(.sRGB) != color.usingColorSpace(.sRGB) { row.setCurrent(color) }
+            add(row)
         }
         if [.rect, .filledRect, .ellipse, .line, .arrow, .pencil, .marker].contains(t) {
             add(option(OptionArt.thickness(width), "Thickness") { [weak self] b in self?.thicknessMenu(b) })
@@ -415,14 +445,28 @@ final class Editor: NSObject, NSWindowDelegate {
         setColor(p.color)
     }
 
+    /// Line widths as the lines themselves, in a small glass popover above the button (menus on macOS 27 don't draw
+    /// item images). The current width sits under the lens.
     private func thicknessMenu(_ b: NSView) {
-        let m = NSMenu()
-        for w in Palette.thickness {
-            let item = ActionItem("\(Int(w)) pt") { [weak self] in self?.setWidth(w) }
-            item.state = w == width ? .on : .off
-            m.addItem(item)
+        let cell = CGSize(width: 40, height: 34)
+        let row = NSView(frame: CGRect(x: 0, y: 0, width: CGFloat(Palette.thickness.count) * cell.width + 12, height: cell.height + 12))
+        let pop = NSPopover()
+        for (i, w) in Palette.thickness.enumerated() {
+            let item = EButton(frame: CGRect(origin: CGPoint(x: 6 + CGFloat(i) * cell.width, y: 6), size: cell), fill: .clear, tip: "\(Int(w)) pt") { [weak self, weak pop] in
+                self?.setWidth(w)
+                pop?.performClose(nil)
+            }
+            item.image = OptionArt.thickness(w, size: CGSize(width: 24, height: 24))
+            item.layer!.cornerRadius = 10
+            if w == width { item.fill = NSColor(white: 1, alpha: 0.16); Lens.style(item.layer!, radius: 10) } // no hover fade over the lens
+            row.addSubview(item)
         }
-        popUp(m, under: b)
+        let vc = NSViewController()
+        vc.view = row
+        pop.contentViewController = vc
+        pop.behavior = .transient
+        pop.appearance = NSAppearance(named: .darkAqua)
+        pop.show(relativeTo: b.bounds, of: b, preferredEdge: .minY) // b is flipped: minY is its top edge
     }
 
     func setWidth(_ w: CGFloat) {

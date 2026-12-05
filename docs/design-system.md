@@ -36,8 +36,8 @@ Two small ideas make an app built on this system recognisable. They stay small o
 
 **Lens: selection in custom bars.** Where a custom bar needs a selection (an editor's tool rail, a capture mode bar), the selected item sits under a **lens**: a raised tile 16% brighter than the glass, with a 0.5 pt highlight edge.
 - The lens has no colour and no marker. The selected glyph takes the accent colour; that is the only colour.
-- It slides with `motion.snap` and stretches up to 8% along its direction of travel.
-- Native controls (toolbar tabs, segmented controls, sidebars) keep their own selection. Don't add a lens to them.
+- It glides with `motion.glide` and stretches up to 8% along its direction of travel. Every selection that moves between items (the tool lens, a colour ring, a sidebar row) uses the same `motion.glide`, so they all feel alike.
+- Native controls (segmented controls, switches) keep their own selection. Don't add a lens to them.
 
 **Accent pairs.** Each app defines an `ink` (its accent) and a `paper` (a pale tint of it).
 - Glass chrome is tinted 3% toward `paper`.
@@ -110,7 +110,8 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 
 | Token | (duration, bounce) | Use | Src |
 |---|---|---|---|
-| `motion.snap` | (0.12, 0) | Lens between items, hover fills, press | M |
+| `motion.snap` | (0.12, 0) | Hover fills, press | M |
+| `motion.glide` | (0.35, 0.1) | A selection moving to its new item: the tool lens, a colour ring, a sidebar row; a floating bar changing width | P (snap was too quick) |
 | `motion.quick` | (0.25, 0) | Cross-fades, page swaps, dismissals | M |
 | `motion.smooth` | (0.35, 0.05) | Window resize, panel slide-in, re-layout | M |
 | `motion.bouncy` | (0.4, 0.2) | Panels and popups appearing, keycaps dropping in | M |
@@ -122,6 +123,7 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 | `scale.press` | 0.97 | Pressed buttons |
 | `scale.appear` | 0.94 → 1 | Panels appearing from an anchor |
 | `stretch.lens` | ≤ 8% | The lens while it moves |
+| `fade.options` | 250 ms ease-out | New options fading in as their bar changes width |
 | `delay.stagger` | 20 ms per item, max 6 | Toolbars and chrome appearing |
 
 Start every animation from the current presentation value. Never ignore or queue input while something animates.
@@ -131,9 +133,12 @@ Start every animation from the current presentation value. Never ignore or queue
 ## 7. Patterns
 
 ### Settings window
-- **Toolbar tabs** (`NSTabViewController`, `.toolbar` style, `toolbarStyle = .preference`). The system draws the tabs, their selection and the title; nothing is hand-placed near the traffic lights.
-- Few pages, each with enough in it. Merge thin pages (two rows is not a page). Glint: General, Shortcuts, Capture, Editing, History, About.
-- **The window fits each page.** On a tab switch it resizes to the page's height with `motion.smooth`, keeping its top edge still. A row shown or hidden re-fits it.
+- **A sidebar with coloured icon tiles**, as in System Settings: each page has a 22 pt rounded tile in its own colour with a white glyph. This is the one place colour is decorative; it makes pages quick to find.
+- Built natively: `NSSplitViewController` with a sidebar item, so the traffic lights sit where the system puts them. The page title sits in the title-bar row, level with them.
+- One selection shape glides between rows (`motion.glide`). No dot, no accent fill.
+- Pages swap with a cross-fade (`NSTabViewController`, tabless, `.crossfade`).
+- Few pages, each with enough in it. Merge thin pages (two rows is not a page). Glint: General, Shortcuts, Capture, Editing, History, About. App-level things (version, updates, source) live in About.
+- **The window fits each page.** On a page switch it resizes to the page's height (never shorter than the sidebar) with `motion.smooth`, keeping its top edge still. A row shown or hidden re-fits it.
 - **Groups:** a `headline` title above, one `surface.card` holding the rows, an optional `footnote` below. Rows have the label on the left and the control on the right.
 - **Controls in rows:** small native switches, menu pop-ups, segmented controls, plain buttons. The primary action is `glass.prominent`.
 - **Shortcut recorder:** the shortcut shows as bare keycaps in the row (`radius.xs`, 9% fill, 0.5 pt edge). No field around them. While recording: a capsule reading "Press keys…" with a soft ink light running around it (the only allowed loop). Keys drop in with `motion.bouncy`; the new shortcut glints.
@@ -143,8 +148,11 @@ Start every animation from the current presentation value. Never ignore or queue
 - A top row of glass capsules: history and zoom on the left, the document name centred, export actions and the primary Done on the right.
 - A tool rail on the left with the lens on the selected tool.
 - One inspector at the bottom for the current tool's options. It centres on the canvas but clamps clear of the rail; if it still can't fit, the window grows to fit it.
+- Switching tools: if the new tool has the same options, nothing moves. If they differ, the inspector's glass glides to its new width (`motion.glide`) and the new options fade in (`fade.options`). It never pops or jumps.
+- A control that survives across tools (the colour row) is the same view throughout, so its selection ring glides instead of being redrawn.
 - Nothing else lives in the bottom corners, so nothing can collide with the inspector.
-- Menus from a bottom bar open **upward**, fully above their button. Menu items are text: images in menu items don't render reliably on macOS 27.
+- Choices that are visual (line widths, shapes) are shown as what they look like, in a small glass **popover** above the button, with the lens on the current one. Images in `NSMenu` items don't render on macOS 27, so menus are for text choices only.
+- Menus from a bottom bar open **upward**, fully above their button.
 - Tiles in a grid all share one shape and fill style. An "add" tile is a quiet filled tile with a `+`, aligned with the grid, not a dashed outline.
 
 ### Floating panels and popups
@@ -163,7 +171,7 @@ Start every animation from the current presentation value. Never ignore or queue
 
 - SF Symbols first: regular weight at 13 pt in rows, medium at 15–18 pt in toolbars.
 - Custom glyphs sit on the SF Symbols grid with round caps and joins.
-- Glyphs are monochrome; only the selected one takes ink.
+- Glyphs are monochrome; only the selected one takes ink. The exception is a settings sidebar, whose pages get coloured tiles (§7).
 
 ---
 

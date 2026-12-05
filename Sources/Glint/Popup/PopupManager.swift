@@ -238,6 +238,22 @@ enum Tween {
 
     static func cancel(_ w: NSWindow) { active.removeValue(forKey: ObjectIdentifier(w))?.invalidate() }
 
+    /// Springs a view's frame (glass views resize properly, unlike a layer transform).
+    static func run(_ v: NSView, to frame: CGRect, motion: Motion) {
+        cancel(v)
+        let from = v.frame, start = CACurrentMediaTime(), duration = motion.settle
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { t in
+            let p = min(1, (CACurrentMediaTime() - start) / duration), k = CGFloat(motion.curve(p))
+            v.frame = CGRect(x: from.minX + (frame.minX - from.minX) * k, y: from.minY + (frame.minY - from.minY) * k,
+                             width: from.width + (frame.width - from.width) * k, height: from.height + (frame.height - from.height) * k).integral
+            if p >= 1 { t.invalidate(); active[ObjectIdentifier(v)] = nil }
+        }
+        active[ObjectIdentifier(v)] = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    static func cancel(_ v: NSView) { active.removeValue(forKey: ObjectIdentifier(v))?.invalidate() }
+
     /// Ease-out with overshoot; `s` sets how far past the target it goes (0 = none).
     static func backOut(_ s: Double) -> (Double) -> Double { { t in let u = t - 1; return 1 + (s + 1) * u * u * u + s * u * u } }
     static let easeInOut: (Double) -> Double = { $0 < 0.5 ? 2 * $0 * $0 : 1 - pow(-2 * $0 + 2, 2) / 2 }

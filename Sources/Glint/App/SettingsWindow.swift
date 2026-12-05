@@ -3,65 +3,121 @@ import ImageIO
 import ServiceManagement
 import SwiftUI
 
-/// Preferences: native toolbar tabs, one page each, and the window takes each page's height (no empty space).
-/// Pages are short stacks of grouped rows: the group title sits above a single rounded card, and rows inside a card
-/// are separated by space only, never lines. Only settings the app acts on are shown.
+/// Preferences: a native sidebar with coloured icon tiles and a selection that glides between rows, and the page
+/// beside it. Pages cross-fade, and the window takes each page's height. Pages are short stacks of grouped rows: the
+/// group title sits above a single rounded card, and rows inside a card are separated by space only, never lines.
 final class SettingsWindow {
     private static var window: NSWindow?
-    private static var tabs: SettingsTabs?
+    private static var pages: NSTabViewController?
 
     /// `pane` picks the page it opens on (for `Glint --demo-settings`).
     static func show(pane: String? = nil) {
         if window == nil {
-            let t = SettingsTabs()
-            t.tabStyle = .toolbar
+            let t = NSTabViewController()
+            t.tabStyle = .unspecified // no tab bar: the sidebar picks the page
             t.transitionOptions = [.crossfade, .allowUserInteraction]
             for p in Pane.allCases {
                 let host = NSHostingController(rootView: PaneView(pane: p))
                 host.sizingOptions = [] // the window is sized by hand to the page's fitting height
-                host.title = p.rawValue
-                let item = NSTabViewItem(viewController: host)
-                item.label = p.rawValue
-                item.image = NSImage(systemSymbolName: p.icon, accessibilityDescription: p.rawValue)
-                t.addTabViewItem(item)
+                t.addTabViewItem(NSTabViewItem(viewController: host))
             }
-            let w = NSWindow(contentViewController: t)
-            w.styleMask = [.titled, .closable]
-            w.toolbarStyle = .preference
+            let side = NSHostingController(rootView: Sidebar())
+            side.sizingOptions = []
+            let split = NSSplitViewController()
+            let sideItem = NSSplitViewItem(sidebarWithViewController: side)
+            sideItem.minimumThickness = Sidebar.width
+            sideItem.maximumThickness = Sidebar.width
+            sideItem.canCollapse = false
+            split.addSplitViewItem(sideItem)
+            let pageItem = NSSplitViewItem(viewController: t)
+            pageItem.minimumThickness = PaneView.width
+            split.addSplitViewItem(pageItem)
+            let w = NSWindow(contentViewController: split)
+            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.title = "Glint Settings"
             w.isReleasedWhenClosed = false
-            tabs = t
+            pages = t
             window = w
-            t.fit(animated: false)
+            fit(animated: false)
             w.center()
         }
-        if let pane, let i = Pane.allCases.firstIndex(where: { $0.rawValue == pane }) { tabs!.selectedTabViewItemIndex = i }
+        if let pane, let p = Pane(rawValue: pane) { SettingsModel.shared.select(p) }
         NSApp.activate(ignoringOtherApps: true)
         window!.makeKeyAndOrderFront(nil)
         window!.orderFrontRegardless()
     }
 
-    /// Re-fits the window after the current page grows or shrinks (a row shown or hidden).
-    static func refit() { tabs?.fit(animated: true) }
-}
-
-/// Resizes the window to each page as it's selected, keeping the top edge in place.
-private final class SettingsTabs: NSTabViewController {
-    static let width: CGFloat = 560
-
-    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
-        super.tabView(tabView, didSelect: item)
+    fileprivate static func showPage(_ p: Pane) {
+        pages?.selectedTabViewItemIndex = Pane.allCases.firstIndex(of: p)!
         fit(animated: true)
     }
 
-    func fit(animated: Bool) {
-        guard let w = view.window, let v = tabView.selectedTabViewItem?.viewController?.view else { return }
-        let h = NSHostingView(rootView: PaneView(pane: Pane.allCases[selectedTabViewItemIndex])).fittingSize.height
-        let size = w.frameRect(forContentRect: CGRect(x: 0, y: 0, width: Self.width, height: h)).size
+    /// Re-fits the window after the current page grows or shrinks (a row shown or hidden).
+    static func refit() { fit(animated: true) }
+
+    /// The window takes the page's height (never shorter than the sidebar), keeping its top edge in place.
+    private static func fit(animated: Bool) {
+        guard let w = window else { return }
+        let page = NSHostingView(rootView: PaneView(pane: SettingsModel.shared.pane)).fittingSize.height
+        let size = CGSize(width: Sidebar.width + PaneView.width, height: max(page, Sidebar.minHeight))
         var f = w.frame
         f.origin.y += f.height - size.height
         f.size = size
         w.setFrame(f, display: true, animate: animated && !Motion.reduced)
-        v.frame = w.contentView?.bounds ?? v.frame
+    }
+}
+
+private final class SettingsModel: ObservableObject {
+    static let shared = SettingsModel()
+    @Published var pane = Pane.general
+
+    func select(_ p: Pane) {
+        guard p != pane else { return }
+        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .spring(duration: 0.35, bounce: 0.1)) { pane = p } // motion.glide
+        SettingsWindow.showPage(p)
+    }
+}
+
+/// Coloured icon tiles; one selection shape glides to the chosen row.
+private struct Sidebar: View {
+    static let width: CGFloat = 210
+    static let rowHeight: CGFloat = 32
+    static let top: CGFloat = 52 // under the traffic lights
+    static var minHeight: CGFloat { top + CGFloat(Pane.allCases.count) * rowHeight + 24 }
+    @ObservedObject private var m = SettingsModel.shared
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(Color.primary.opacity(0.1))
+                .frame(height: Self.rowHeight)
+                .offset(y: CGFloat(Pane.allCases.firstIndex(of: m.pane)!) * Self.rowHeight)
+            VStack(spacing: 0) {
+                ForEach(Pane.allCases, id: \.self) { p in
+                    Button { m.select(p) } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: p.icon)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 22, height: 22)
+                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tile.gradient))
+                            Text(p.rawValue).font(.system(size: 13, weight: m.pane == p ? .semibold : .regular))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: Self.rowHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, Self.top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
     }
 }
 
@@ -72,6 +128,18 @@ private let cardFill = Color.primary.opacity(0.05)
 
 private enum Pane: String, CaseIterable {
     case general = "General", shortcuts = "Shortcuts", capture = "Capture", editing = "Editing", history = "History", about = "About"
+
+    /// Each page's tile colour, like System Settings.
+    var tile: Color {
+        switch self {
+        case .general: Color(nsColor: .systemGray)
+        case .shortcuts: Color(nsColor: .systemPink)
+        case .capture: Color(nsColor: Ink.ink)
+        case .editing: Color(nsColor: .systemOrange)
+        case .history: Color(nsColor: .systemGreen)
+        case .about: Color(nsColor: .systemIndigo)
+        }
+    }
 
     var icon: String {
         switch self {
@@ -146,10 +214,16 @@ private struct MenuRow<Value: Hashable>: View {
 }
 
 private struct PaneView: View {
+    static let width: CGFloat = 560
     let pane: Pane
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            // The page title sits in the title-bar row, level with the traffic lights.
+            Text(pane.rawValue).font(.system(size: 15, weight: .semibold))
+                .frame(height: 32, alignment: .center)
+                .padding(.top, -2)
+                .padding(.bottom, -6)
             switch pane {
             case .general: GeneralPane()
             case .shortcuts: ShortcutsPane()
@@ -159,10 +233,11 @@ private struct PaneView: View {
             case .about: AboutPane()
             }
         }
-        .padding(20)
-        .frame(width: SettingsTabs.width)
+        .padding(EdgeInsets(top: 10, leading: 20, bottom: 20, trailing: 20))
+        .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
         .tint(ink)
     }
 }
@@ -193,12 +268,6 @@ private struct GeneralPane: View {
         Card(title: "Saving") {
             Row(label: "Export folder", detail: (m.exportPath as NSString).abbreviatingWithTildeInPath) {
                 Button("Choose…") { m.chooseFolder() }
-            }
-        }
-        if Updates.isConfigured {
-            Card(title: "Updates") {
-                SwitchRow(label: "Check for updates automatically", on: Binding(get: { m.autoUpdate }, set: { m.autoUpdate = $0; Updates.automaticallyChecks = $0 }))
-                Row(label: "Glint \(m.version)") { Button("Check Now") { Updates.checkNow() }.buttonStyle(.glassProminent) }
             }
         }
     }
@@ -474,6 +543,8 @@ private struct HistoryPane: View {
 }
 
 private struct AboutPane: View {
+    @StateObject private var m = GeneralModel()
+
     var body: some View {
         HStack(spacing: 14) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
@@ -485,6 +556,12 @@ private struct AboutPane: View {
             }
         }
         .padding(.horizontal, 4)
+        if Updates.isConfigured {
+            Card(title: "Updates") {
+                SwitchRow(label: "Check automatically", on: Binding(get: { m.autoUpdate }, set: { m.autoUpdate = $0; Updates.automaticallyChecks = $0 }))
+                Row(label: "Check for updates") { Button("Check Now") { Updates.checkNow() }.buttonStyle(.glassProminent) }
+            }
+        }
         Card(footer: "© 2026 Heet Patel · GNU GPL v3") {
             Row(label: "Source code") { Link("github.com/Patels-Labs/glint", destination: URL(string: "https://github.com/Patels-Labs/glint")!) }
         }
