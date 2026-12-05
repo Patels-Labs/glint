@@ -38,8 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.registerHotkeys()
         }
         History.prune()
-        if CommandLine.arguments.contains("--demo") || CommandLine.arguments.contains("--demo-editor") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Demo.run(editor: CommandLine.arguments.contains("--demo-editor")) }
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--demo") }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Demo.launch(CommandLine.arguments) }
         }
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
     }

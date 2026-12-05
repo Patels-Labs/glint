@@ -89,6 +89,16 @@ enum Lens {
     }
 }
 
+/// `-forceGlassFallback YES` renders the macOS 14–25 tier on any system, for checking it.
+enum GlassTier {
+    static let forceFallback = UserDefaults.standard.bool(forKey: "forceGlassFallback")
+    /// True when surfaces draw the blur-and-hairline fallback instead of Liquid Glass.
+    static var isFallback: Bool {
+        if #available(macOS 26, *) { return forceFallback }
+        return true
+    }
+}
+
 /// A glass surface. Liquid Glass on macOS 26+; a vibrant blur with a hairline edge before that.
 /// Put subviews in `content`, which sits inside the glass.
 final class GlassView: NSView {
@@ -98,7 +108,7 @@ final class GlassView: NSView {
 
     var radius: CGFloat {
         didSet {
-            if #available(macOS 26, *), let g = effect as? NSGlassEffectView { g.cornerRadius = radius } else { effect.layer?.cornerRadius = radius }
+            if #available(macOS 26, *), !GlassTier.forceFallback, let g = effect as? NSGlassEffectView { g.cornerRadius = radius } else { effect.layer?.cornerRadius = radius }
             layer?.cornerRadius = radius
         }
     }
@@ -108,7 +118,7 @@ final class GlassView: NSView {
         super.init(frame: frame)
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
-        if #available(macOS 26, *) {
+        if #available(macOS 26, *), !GlassTier.forceFallback {
             let g = NSGlassEffectView(frame: bounds)
             g.cornerRadius = radius
             g.style = style == .clear ? .clear : .regular
@@ -142,6 +152,14 @@ final class GlassView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Fallback blur: a panel that is its own window blurs what's behind the window; glass inside an opaque window
+    /// (the editor's rail and top row) blurs the canvas under it instead.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let v = effect as? NSVisualEffectView, let window else { return }
+        v.blendingMode = window.isOpaque ? .withinWindow : .behindWindow
+    }
 }
 
 extension NSView {
@@ -186,10 +204,10 @@ extension NSView {
 
     /// Springs the view in from `scale` and a small offset (hover chrome, appearing panels). Visual only: the model
     /// stays at identity, so AppKit's own layout is untouched.
-    func springIn(from scale: CGFloat = 0.96, dy: CGFloat = -6, delay: Double = 0, motion: Motion = .bouncy) {
+    func springIn(from scale: CGFloat = 0.96, dx: CGFloat = 0, dy: CGFloat = -6, delay: Double = 0, motion: Motion = .bouncy) {
         guard let layer else { return }
         let c = CGPoint(x: bounds.midX, y: bounds.midY) // NSView layers anchor at the corner: scale about the centre
-        var t = CATransform3DMakeTranslation(c.x, c.y + (Motion.reduced ? 0 : dy), 0)
+        var t = CATransform3DMakeTranslation(c.x + (Motion.reduced ? 0 : dx), c.y + (Motion.reduced ? 0 : dy), 0)
         t = CATransform3DScale(t, Motion.reduced ? 1 : scale, Motion.reduced ? 1 : scale, 1)
         t = CATransform3DTranslate(t, -c.x, -c.y, 0)
         let a = motion.animation("transform")

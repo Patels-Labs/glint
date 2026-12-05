@@ -73,9 +73,16 @@ enum Palette {
 
     // Surfaces, darkest to lightest.
     static let canvas = dev(0x141414)      // behind the image in the editor
+    /// The editor canvas: `canvas` with a faint dot grid every 18pt.
+    static let canvasPattern = NSColor(patternImage: NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in
+        canvas.setFill(); r.fill()
+        NSColor(white: 1, alpha: 0.06).setFill()
+        NSBezierPath(ovalIn: CGRect(x: 8.5, y: 8.5, width: 1.5, height: 1.5)).fill()
+        return true
+    })
     static let chrome = dev(0x1C1C1E)      // window and title bar
     static let capsule = dev(0x2A2A2C)     // floating panels: tool rail, inspector, popup frame, overlay bars
-    static let button = dev(0x3A3A3C)      // secondary buttons and chips
+    static let button = NSColor(white: 1, alpha: 0.1) // secondary buttons and chips: a faint fill that sits on glass
     static let secondary = button
     static let pill = capsule
     static let cropCanvas = dev(0x2C2C2E)

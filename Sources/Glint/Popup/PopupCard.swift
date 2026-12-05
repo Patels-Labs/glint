@@ -296,8 +296,7 @@ final class CardView: NSView, NSDraggingSource {
         iv.imageScaling = .scaleProportionallyUpOrDown
         content.addSubview(iv)
         let p = NSPopover()
-        content.addSubview(CardButton(style: .round, symbol: "close", frame: NSRect(x: 20, y: content.frame.height - 44, width: 24, height: 24),
-                                      tip: "Close") { p.close() })
+        content.addSubview(CardButton.glass("close", frame: NSRect(x: 20, y: content.frame.height - 44, width: 26, height: 26), tip: "Close") { p.close() })
         let vc = NSViewController()
         vc.view = content
         p.contentViewController = vc
@@ -322,9 +321,18 @@ final class CardView: NSView, NSDraggingSource {
 // MARK: - Small helpers
 
 /// Capsule buttons for glass chrome: `.accent` is the ink-tinted primary action, `.secondary` and `.icon` are clear
-/// with a hover fill, `.round` is the solid circle pins still use. All work on first click in an inactive app.
+/// with a hover fill. All work on first click in an inactive app.
 final class CardButton: NSButton {
-    enum Style { case accent, secondary, icon, round }
+    enum Style { case accent, secondary, icon }
+
+    /// A round glass icon button over an image (close, lock). Dark, so it reads on bright screenshots too.
+    static func glass(_ symbol: String, frame: NSRect, tip: String, _ handler: @escaping () -> Void) -> GlassView {
+        let g = GlassView(frame: frame, radius: frame.height / 2)
+        g.appearance = NSAppearance(named: .darkAqua)
+        g.content.addSubview(CardButton(style: .icon, symbol: symbol, frame: g.bounds, tip: tip, handler))
+        return g
+    }
+
     private let handler: () -> Void
     private let style: Style
 
@@ -342,7 +350,7 @@ final class CardButton: NSButton {
             layer!.borderColor = NSColor(white: 1, alpha: 0.3).cgColor
         }
         if let symbol {
-            image = Icon.image(symbol, size: style == .round ? 14 : 15)
+            image = Icon.image(symbol, size: 15)
             imagePosition = .imageOnly
         }
         if let title { setLabel(title) }
@@ -359,7 +367,6 @@ final class CardButton: NSButton {
         switch style {
         case .accent: Ink.ink.withAlphaComponent(0.9).cgColor
         case .secondary, .icon: NSColor.clear.cgColor
-        case .round: Palette.chrome.withAlphaComponent(0.88).cgColor
         }
     }
 
@@ -371,7 +378,7 @@ final class CardButton: NSButton {
     // Hover: clear buttons gain a faint fill (motion.snap).
     override func updateTrackingAreas() {
         trackingAreas.forEach(removeTrackingArea)
-        if style == .secondary || style == .icon {
+        if style != .accent {
             addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
         }
     }

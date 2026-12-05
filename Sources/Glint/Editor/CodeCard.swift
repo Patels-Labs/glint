@@ -333,6 +333,8 @@ final class CodeCardWindow: NSObject, NSTextViewDelegate {
 
         let create = NSButton(title: "Create  ⌘↩", target: self, action: #selector(create))
         create.bezelStyle = .push
+        if #available(macOS 26, *), !GlassTier.forceFallback { create.bezelStyle = .glass } // Liquid Glass, tinted ink
+        create.bezelColor = Ink.ink
         create.keyEquivalent = "\r"
         create.keyEquivalentModifierMask = .command
         let controls = NSStackView(views: [language, theme, wrap, lineNumbers, chrome, titleField, create])
@@ -348,7 +350,8 @@ final class CodeCardWindow: NSObject, NSTextViewDelegate {
         }
         preview.wantsLayer = true
         preview.layer?.backgroundColor = NSColor(white: 0.5, alpha: 0.12).cgColor
-        preview.layer?.cornerRadius = 10
+        preview.layer?.cornerRadius = 14
+        preview.layer?.cornerCurve = .continuous
 
         let root = NSView()
         for v in [scroll, preview, controls] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }

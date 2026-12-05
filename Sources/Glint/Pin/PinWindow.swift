@@ -41,7 +41,7 @@ final class PinWindow: NSPanel {
         let target = CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height).integral
         pin.setFrame(source ?? target, display: false)
         pin.orderFrontRegardless()
-        Tween.run(pin, to: target, duration: 0.34, curve: Tween.backOut(0.8))
+        Tween.run(pin, to: target, motion: .bouncy)
         pin.pinView.updateZoomLabel()
         all.append(pin)
         HoverKeys.shared.install()
@@ -77,7 +77,8 @@ final class PinWindow: NSPanel {
         lockTimer?.invalidate()
         PinWindow.all.removeAll { $0 === self }
         guard animated else { return orderOut(nil) }
-        Tween.run(self, to: frame, alpha: 0, duration: 0.15, curve: { $0 }, alphaCurve: { $0 }) { [weak self] in self?.orderOut(nil) }
+        pinView.springOut(to: 0.97) // shrink a little and fade where it is (motion.quick)
+        Tween.run(self, to: frame, alpha: 0, duration: Motion.quick.spec.duration, curve: { $0 }, alphaCurve: { $0 }) { [weak self] in self?.orderOut(nil) }
     }
 
     /// Zoom keeping `anchor` (screen point, default: centre) fixed. 10%–400%.
@@ -133,7 +134,7 @@ final class PinView: NSView, NSDraggingSource {
     private let imageLayer = CALayer()
     private let chrome = NSView()
     private let zoomLabel = NSTextField(labelWithString: "100%")
-    private var lockButton: CardButton!
+    private var chromeItems: [NSView] = []
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -146,29 +147,28 @@ final class PinView: NSView, NSDraggingSource {
         layer!.addSublayer(imageLayer)
         applyStyle()
 
-        // Hover chrome: close top-left, lock top-right, zoom chip top-centre, drag grip bottom-centre.
+        // Hover chrome, all clear glass: close top-left, lock top-right, zoom chip top-centre, drag grip bottom-centre.
         chrome.frame = bounds
         chrome.autoresizingMask = [.width, .height]
         chrome.alphaValue = 0
-        let close = CardButton(style: .round, symbol: "close", frame: NSRect(x: 9, y: bounds.height - 33, width: 24, height: 24), tip: "Close (Esc)") {
+        chrome.appearance = NSAppearance(named: .darkAqua) // dark glass reads on bright and dark screenshots alike
+        let close = CardButton.glass("close", frame: NSRect(x: 8, y: bounds.height - 34, width: 26, height: 26), tip: "Close (Esc)") {
             [weak self] in self?.pin.close() }
         close.autoresizingMask = [.minYMargin, .maxXMargin]
-        lockButton = CardButton(style: .round, symbol: "lock", frame: NSRect(x: bounds.width - 33, y: bounds.height - 33, width: 24, height: 24),
-                                tip: "Lock (⌘L)") { [weak self] in self?.pin.locked = true }
-        lockButton.autoresizingMask = [.minYMargin, .minXMargin]
-        let pill = NSView(frame: NSRect(x: (bounds.width - 52) / 2, y: bounds.height - 30, width: 52, height: 20))
-        pill.wantsLayer = true
-        pill.layer!.backgroundColor = Palette.chrome.withAlphaComponent(0.88).cgColor
-        pill.layer!.cornerRadius = 7
+        let lock = CardButton.glass("lock", frame: NSRect(x: bounds.width - 34, y: bounds.height - 34, width: 26, height: 26), tip: "Lock (⌘L)") {
+            [weak self] in self?.pin.locked = true }
+        lock.autoresizingMask = [.minYMargin, .minXMargin]
+        let pill = GlassView(frame: NSRect(x: (bounds.width - 56) / 2, y: bounds.height - 31, width: 56, height: 22), radius: 11)
         pill.autoresizingMask = [.minYMargin, .minXMargin, .maxXMargin]
         zoomLabel.frame = pill.bounds.offsetBy(dx: 0, dy: -3)
         zoomLabel.alignment = .center
-        zoomLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        zoomLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         zoomLabel.textColor = .white
-        pill.addSubview(zoomLabel)
-        let grip = GripView(frame: NSRect(x: (bounds.width - 41) / 2, y: 6, width: 41, height: 15))
+        pill.content.addSubview(zoomLabel)
+        let grip = GripView(frame: NSRect(x: (bounds.width - 44) / 2, y: 6, width: 44, height: 16))
         grip.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
-        [close, lockButton, pill, grip].forEach { chrome.addSubview($0) }
+        chromeItems = [close, lock, pill, grip]
+        chromeItems.forEach { chrome.addSubview($0) }
         addSubview(chrome)
     }
 
@@ -186,8 +186,14 @@ final class PinView: NSView, NSDraggingSource {
 
     func updateZoomLabel() { zoomLabel.stringValue = "\(Int((pin.zoom * 100).rounded()))%" }
 
+    /// Hover chrome fades (motion.quick); appearing, each piece springs in a beat after the last.
     func setChrome(visible: Bool) {
-        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; chrome.animator().alphaValue = visible ? 1 : 0 }
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Motion.quick.spec.duration
+            $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            chrome.animator().alphaValue = visible ? 1 : 0
+        }
+        if visible { for (i, v) in chromeItems.enumerated() { v.springIn(delay: Double(i) * 0.02) } }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -267,13 +273,12 @@ final class PinView: NSView, NSDraggingSource {
 final class GripView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true
-        layer!.backgroundColor = NSColor(white: 0.1, alpha: 0.7).cgColor
-        layer!.cornerRadius = frame.height / 2
-        let icon = NSImageView(frame: bounds.insetBy(dx: 12, dy: 2))
+        let glass = GlassView(frame: bounds, radius: frame.height / 2)
+        addSubview(glass)
+        let icon = NSImageView(frame: bounds.insetBy(dx: 13, dy: 3))
         icon.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: "Drag")
         icon.contentTintColor = .white
-        addSubview(icon)
+        glass.content.addSubview(icon)
         toolTip = "Drag to another app"
     }
 

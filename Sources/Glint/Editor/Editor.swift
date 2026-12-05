@@ -1,7 +1,7 @@
 import AppKit
 
-/// The annotate editor: a canvas-first window. A slim title bar holds the file name and the export actions; tools float
-/// in a rail on the left, the current tool's options float in an inspector at the bottom (crop controls replace them in
+/// The annotate editor: a canvas-first window. The canvas runs edge to edge; glass capsules float along the top (undo
+/// and redo, the file name, the export actions, Done), tools float in a rail on the left, the current tool's options float in an inspector at the bottom (crop controls replace them in
 /// crop mode), and the background panel (B) floats on the right.
 final class Editor: NSObject, NSWindowDelegate {
     private(set) static var open: [Editor] = []
@@ -26,7 +26,6 @@ final class Editor: NSObject, NSWindowDelegate {
     let scroll = EditorScrollView()
     private let root = EditorRoot()
     private let titleBar = Bar()
-    private let titleLine = NSView()
     private let rail = FloatingPanel()
     private let strip = ToolStrip()
     private let inspector = FloatingPanel()
@@ -40,9 +39,9 @@ final class Editor: NSObject, NSWindowDelegate {
     private var cropSizeButton: EButton!, cropW = NSTextField(), cropH = NSTextField(), revertButton: EButton!
     private var ratioPopup = NSPopUpButton()
 
-    static let titleHeight: CGFloat = 40
-    /// Room kept clear around the image for the floating rail and inspector when fitting.
-    static let fitMargins = CGSize(width: 168, height: 136)
+    static let titleHeight: CGFloat = 52
+    /// Room kept clear around the image for the top row, the floating rail and the inspector when fitting.
+    static let fitMargins = CGSize(width: 168, height: 188)
 
     static let zoomSteps: [CGFloat] = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
 
@@ -76,9 +75,9 @@ final class Editor: NSObject, NSWindowDelegate {
     private func show(on screen: NSScreen) {
         // Window fits the image at ≤100% within the screen, with room for the floating rail and inspector.
         let vf = screen.visibleFrame, img = doc.layout.canvas, m = Editor.fitMargins
-        let z = min(1, (vf.height - Editor.titleHeight - m.height - 40) / img.height, (vf.width * 0.85 - m.width) / img.width)
+        let z = min(1, (vf.height - m.height - 40) / img.height, (vf.width * 0.85 - m.width) / img.width)
         let size = CGSize(width: max(760, (img.width * z).rounded() + m.width),
-                          height: max(600, (img.height * z).rounded() + m.height + Editor.titleHeight))
+                          height: max(600, (img.height * z).rounded() + m.height))
         let frame = CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height).integral
         window.setFrame(frame, display: true)
         window.layoutIfNeeded()
@@ -105,7 +104,7 @@ final class Editor: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = Palette.chrome
+        window.backgroundColor = Palette.canvasPattern
         window.minSize = NSSize(width: 760, height: 600)
         window.contentView = root
         root.editor = self
@@ -119,7 +118,7 @@ final class Editor: NSObject, NSWindowDelegate {
         scroll.allowsMagnification = true
         scroll.minMagnification = 0.1
         scroll.maxMagnification = 32
-        scroll.backgroundColor = Palette.canvas
+        scroll.backgroundColor = Palette.canvasPattern
         scroll.drawsBackground = true
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main) { [weak self] _ in
@@ -127,9 +126,6 @@ final class Editor: NSObject, NSWindowDelegate {
         }
         root.addSubview(scroll)
         root.addSubview(titleBar)
-        titleLine.wantsLayer = true
-        titleLine.layer!.backgroundColor = Palette.hairline.cgColor
-        root.addSubview(titleLine)
         canvas.wantsLayer = true // soft shadow lifts the image off the canvas
         canvas.shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.5); s.shadowBlurRadius = 16; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
         canvas.setFrameSize(doc.layout.canvas)
@@ -146,9 +142,8 @@ final class Editor: NSObject, NSWindowDelegate {
     func layoutRoot(_ b: CGRect) {
         let th = Editor.titleHeight
         titleBar.frame = CGRect(x: 0, y: b.height - th, width: b.width, height: th)
-        titleLine.frame = CGRect(x: 0, y: b.height - th - 1, width: b.width, height: 1)
         let side: CGFloat = sidebar == nil ? 0 : 272
-        scroll.frame = CGRect(x: 0, y: 0, width: b.width - side, height: b.height - th - 1)
+        scroll.frame = CGRect(x: 0, y: 0, width: b.width - side, height: b.height) // under the top row
         sidebar?.frame = CGRect(x: b.width - 262, y: 10, width: 252, height: b.height - th - 21)
         rail.frame.origin = CGPoint(x: 12, y: ((b.height - th - rail.frame.height) / 2).rounded())
         layoutInspector()
@@ -168,36 +163,58 @@ final class Editor: NSObject, NSWindowDelegate {
         }
     }
 
-    private var titleActions: [NSView] = []
+    private var historyCapsule: GlassView!, titleCapsule: GlassView!, actionsCapsule: GlassView!
+    private var doneButton: EButton!
 
+    /// The top row: glass capsules 36pt tall, floating over the canvas.
     private func buildTitleBar() {
-        // File name chip: drag it out to drop the annotated image into another app.
-        titleChip = DragPill(frame: CGRect(x: 84, y: 7, width: 300, height: 26), title: source.deletingPathExtension().lastPathComponent)
-        titleChip.provider = { [weak self] in self?.exportForDrag() }
-        titleBar.addSubview(titleChip)
-        let icon = { (symbol: String, tip: String, action: @escaping (EButton) -> Void) -> EButton in
-            let b = EButton(frame: CGRect(x: 0, y: 7, width: 30, height: 26), symbol: symbol, fill: .clear, tip: tip) { }
+        func icon(_ symbol: String, _ tip: String, _ action: @escaping (EButton) -> Void) -> EButton {
+            let b = EButton(frame: CGRect(x: 0, y: 0, width: 30, height: 30), symbol: symbol, fill: .clear, tip: tip) { }
+            b.layer!.cornerRadius = 15
             b.handlerWithSelf = action
             return b
         }
-        titleActions = [
+        func capsule(_ views: [NSView]) -> GlassView {
+            var x: CGFloat = 3
+            for v in views { v.frame.origin = CGPoint(x: x, y: (36 - v.frame.height) / 2); x += v.frame.width + 2 }
+            let g = GlassView(frame: CGRect(x: 0, y: 8, width: x + 1, height: 36), radius: 18)
+            views.forEach(g.content.addSubview)
+            titleBar.addSubview(g)
+            return g
+        }
+        historyCapsule = capsule([
+            icon("arrow.uturn.backward", "Undo (⌘Z)") { [weak self] _ in self?.undo() },
+            icon("arrow.uturn.forward", "Redo (⇧⌘Z)") { [weak self] _ in self?.redo() },
+        ])
+        // File name chip: drag it out to drop the annotated image into another app.
+        titleChip = DragPill(frame: CGRect(x: 0, y: 0, width: 300, height: 28), title: source.deletingPathExtension().lastPathComponent)
+        titleChip.provider = { [weak self] in self?.exportForDrag() }
+        titleCapsule = capsule([titleChip])
+        let saveAs = EButton(frame: CGRect(x: 0, y: 0, width: 76, height: 30), title: "Save as…", fill: .clear, tip: "Save to a location and close (⇧⌘S)") { [weak self] in self?.saveAs() }
+        saveAs.layer!.cornerRadius = 15
+        actionsCapsule = capsule([
             icon("doc.on.doc.fill", "Copy and close (⇧⌘C)") { [weak self] _ in self?.copyAndClose() },
             icon("pin.fill", "Pin and close") { [weak self] _ in self?.pinAndClose() },
             icon("square.and.arrow.up", "Share") { [weak self] b in self?.share(b) },
-            EButton(frame: CGRect(x: 0, y: 7, width: 76, height: 26), title: "Save as…", fill: Palette.button, tip: "Save to a location and close (⇧⌘S)") { [weak self] in self?.saveAs() },
-            EButton(frame: CGRect(x: 0, y: 7, width: 58, height: 26), title: "Done", fill: Palette.accent, tip: "Save changes and close (⌘S)") { [weak self] in self?.saveAndClose() },
-        ]
-        titleActions.forEach(titleBar.addSubview)
+            saveAs,
+        ])
+        doneButton = EButton(frame: CGRect(x: 0, y: 8, width: 68, height: 36), title: "Done", fill: Palette.accent, tip: "Save changes and close (⌘S)") { [weak self] in self?.saveAndClose() }
+        doneButton.layer!.cornerRadius = 18
+        doneButton.layer!.borderWidth = 0.5
+        doneButton.layer!.borderColor = NSColor(white: 1, alpha: 0.28).cgColor
+        titleBar.addSubview(doneButton)
     }
 
     private func layoutTitleBar(_ w: CGFloat) {
-        var x = w - 10
-        for (k, v) in titleActions.enumerated().reversed() {
-            x -= v.frame.width
-            v.frame.origin.x = x
-            x -= k >= 3 ? 8 : 2
-        }
-        titleChip.frame.size.width = min(titleChip.preferredWidth, max(80, x - 8 - 84))
+        historyCapsule.frame.origin.x = 84 // after the traffic lights
+        doneButton.frame.origin.x = w - 12 - doneButton.frame.width
+        actionsCapsule.frame.origin.x = doneButton.frame.minX - 8 - actionsCapsule.frame.width
+        // The file name sits centred in the window when there's room, else between its neighbours.
+        let lo = historyCapsule.frame.maxX + 10, hi = actionsCapsule.frame.minX - 10
+        let cw = max(60, min(titleChip.preferredWidth + 6, hi - lo))
+        titleChip.frame.size.width = cw - 6
+        titleCapsule.frame.size.width = cw
+        titleCapsule.frame.origin.x = min(max(lo, (w - cw) / 2), hi - cw)
     }
 
     private var railButtons: [EButton] = []
@@ -806,9 +823,9 @@ final class Editor: NSObject, NSWindowDelegate {
     func close(animated: Bool = false) {
         Editor.open.removeAll { $0 === self }
         guard animated else { window.orderOut(nil); window.close(); return }
-        // Pin: fade out while shrinking to 98% (~180 ms).
+        // Shrink to 98% and fade (motion.quick).
         let f = window.frame
-        Tween.run(window, to: f.insetBy(dx: f.width * 0.01, dy: f.height * 0.01), alpha: 0, duration: 0.18, curve: { $0 }, alphaCurve: { $0 }) { [window] in
+        Tween.run(window, to: f.insetBy(dx: f.width * 0.01, dy: f.height * 0.01), alpha: 0, duration: Motion.quick.spec.duration, curve: { $0 }, alphaCurve: { $0 }) { [window] in
             window.orderOut(nil); window.close() // the editor is already released; keep the window itself
         }
     }
@@ -848,6 +865,7 @@ final class Editor: NSObject, NSWindowDelegate {
         }
         root.needsLayout = true
         root.layoutSubtreeIfNeeded()
+        sidebar?.springIn(from: 0.98, dx: 24, dy: 0, motion: .smooth) // slides in from the right edge
         fit()
     }
 
@@ -898,7 +916,7 @@ final class Editor: NSObject, NSWindowDelegate {
             self.cropChanged()
         }
         add(revertButton)
-        add(EButton(frame: CGRect(x: 0, y: 0, width: 64, height: 26), title: "Cancel", fill: Palette.button, tip: "Cancel (Esc)") { [weak self] in self?.cancelCrop() })
+        add(EButton(frame: CGRect(x: 0, y: 0, width: 64, height: 26), title: "Cancel", fill: .clear, tip: "Cancel (Esc)") { [weak self] in self?.cancelCrop() })
         add(EButton(frame: CGRect(x: 0, y: 0, width: 56, height: 26), title: "Crop", fill: Palette.accent, tip: "Crop (Return)") { [weak self] in self?.applyCrop() }, gap: 0)
         cropTools.frame.size = CGSize(width: x, height: 26)
     }
@@ -1049,8 +1067,9 @@ final class EditorRoot: NSView {
     override func layout() { super.layout(); editor?.layoutRoot(bounds) }
 }
 
+/// The top row's strip: transparent, but it drags the window.
 final class Bar: NSView {
-    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true; layer!.backgroundColor = Palette.chrome.cgColor }
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }

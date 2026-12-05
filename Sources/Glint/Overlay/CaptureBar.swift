@@ -34,6 +34,9 @@ final class CaptureBar {
         c.refresh()
     }
 
+    /// Pre-selects an area (for `Glint --demo-capture`).
+    static func demoSelect(_ r: CGRect) { current?.selection = r; current?.refresh() }
+
     private init(done: @escaping (Choice) -> Void) { self.done = done }
 
     /// Esc / Return from the HoverKeys event tap: works even when macOS refuses to make the overlay key

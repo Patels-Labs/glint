@@ -59,7 +59,11 @@ final class EButton: NSButton {
         layer.add(a, forKey: "hover")
     }
 
-    @objc private func fire() { if let h = handlerWithSelf { h(self) } else { handler() } }
+    @objc private func fire() {
+        if let h = handlerWithSelf { h(self) } else { handler() }
+        // A menu opened by the handler swallows mouseExited: re-check where the pointer is now.
+        if let w = window { hover(bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))) }
+    }
 }
 
 /// The tool rail's tool column: 36×32 cells stacked vertically. The selected tool sits under the lens (design system
@@ -155,7 +159,7 @@ final class FloatingPanel: NSView {
         glass.frame = bounds
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
-        if #unavailable(macOS 26) { // Liquid Glass brings its own shadow
+        if GlassTier.isFallback { // Liquid Glass brings its own shadow
             shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.35); s.shadowBlurRadius = 14; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
         }
     }
@@ -283,6 +287,7 @@ final class ActionSlider: NSSlider {
         self.init(frame: .zero)
         self.minValue = minValue; self.maxValue = maxValue; doubleValue = value
         isContinuous = true
+        trackFillColor = Ink.light // ink, not the system accent
         self.target = self
         self.action = #selector(changed)
     }
