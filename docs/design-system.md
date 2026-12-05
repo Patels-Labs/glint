@@ -17,11 +17,12 @@ Each value carries a source tag:
 1. **Native first.** Use the system's windows, toolbars, tabs, switches, menus, pop-up buttons and glass views before drawing your own. They already line up with the traffic lights, animate correctly, and handle accessibility and dark mode. Hand-placed chrome next to system chrome is the most common source of misalignment.
 2. **Glass is for chrome, never content.** Toolbars, floating controls, popovers and panels are glass. Screenshots, documents, lists and settings rows sit on solid surfaces.
 3. **One fill per level.** Inside a glass surface, a control may have one fill. Never put a box inside a box inside a row: a keycap sits directly in its row, not in a field inside the row.
-4. **No dividers.** Rows, groups and toolbar sections are separated by space, never by lines.
-5. **No empty space by accident.** A window is as big as its content. A settings page that holds three rows makes a short window, not a tall one with a gap at the bottom.
+4. **No dividers.** Rows and groups are separated by space, never by lines. The one exception is a single bar holding unrelated groups (a capture mode bar, an editor's options bar): a short hairline between groups, never across the full height.
+5. **No empty space by accident.** Floating panels and bars are as big as their content. A window that switches between pages (Settings) keeps one fixed size instead, because a resizing window can't be made to feel smooth; fill its pages so none of them looks empty.
 6. **Nothing overlaps.** Floating panels clamp against each other and the window edge. If they can't fit, the window grows; it never lets one panel cover another.
 7. **Motion explains where things went.** The selection slides to the new item. A closed panel shrinks toward where it came from. No decorative motion.
 8. **Fast, then soft.** About 80% of a movement happens in the first 150–250 ms, then a spring settles. Every animation is interruptible: input retargets it, never waits for it.
+9. **Input first.** A click shows its result in the next frame, however fast the user clicks. Selections respond on mouse down. Work that would delay a frame (decoding images, rebuilding a page) happens before it's needed or off the main thread.
 
 ---
 
@@ -36,7 +37,8 @@ Two small ideas make an app built on this system recognisable. They stay small o
 
 **Lens: selection in custom bars.** Where a custom bar needs a selection (an editor's tool rail, a capture mode bar), the selected item sits under a **lens**: a raised tile 16% brighter than the glass, with a 0.5 pt highlight edge.
 - The lens has no colour and no marker. The selected glyph takes the accent colour; that is the only colour.
-- It glides with `motion.glide` and stretches up to 8% along its direction of travel. Every selection that moves between items (the tool lens, a colour ring, a sidebar row) uses the same `motion.glide`, so they all feel alike.
+- It glides with `motion.glide` and stretches up to 8% along its direction of travel.
+- Other moving selections follow the same idea at their own speed: a colour ring hops between close neighbours (`motion.hop`), and a sidebar highlight follows clicks (`motion.follow`) so it never trails behind fast input.
 - Native controls (segmented controls, switches) keep their own selection. Don't add a lens to them.
 
 **Accent: the user's, not ours.** `ink` (the accent) follows the macOS accent colour until the user picks one in Settings (the Mac's own hues: blue, purple, red, orange, yellow, green, graphite). No "same as macOS" swatch, and no two swatches close enough to confuse (pink sits too near red, so it's out). Don't impose a brand colour on people's tools.
@@ -112,7 +114,8 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 |---|---|---|---|
 | `motion.snap` | (0.12, 0) | Hover fills, press | M |
 | `motion.hop` | (0.26, 0.18) | A small marker skipping between close neighbours (the colour ring). It stretches up to 25% along its travel and settles round | P |
-| `motion.glide` | (0.35, 0.1) | A selection moving to its new item: the tool lens, a sidebar row; a floating bar changing width; a settings page rising in | P (snap was too quick) |
+| `motion.follow` | (0.22, 0) | A selection that must keep up with rapid clicks: the settings sidebar highlight | P |
+| `motion.glide` | (0.35, 0.1) | A selection moving to its new item (the tool lens, the capture mode lens); a floating bar changing width | P (snap was too quick) |
 | `motion.quick` | (0.25, 0) | Cross-fades, page swaps, dismissals | M |
 | `motion.smooth` | (0.35, 0.05) | Window resize, panel slide-in, re-layout | M |
 | `motion.bouncy` | (0.4, 0.2) | Panels and popups appearing, keycaps dropping in | M |
@@ -125,8 +128,7 @@ Springs, written `(duration, bounce)`. SwiftUI: `.spring(duration:bounce:)`. Cor
 | `scale.appear` | 0.94 → 1 | Panels appearing from an anchor |
 | `stretch.lens` | ≤ 8% | The lens while it moves |
 | `fade.options` | out over the first 35% of the glide, in from 25% to 80% | Options leaving and arriving while their bar changes width |
-| `page.in` | rise 14 pt, blur 8 → 0, fade in, on `motion.glide` | A settings page arriving |
-| `page.out` | lift 6 pt, blur 8, fade out, 160 ms ease-out | A settings page leaving (quickly, so pages never overlap for long) |
+| `page.switch` | old page out in 60 ms; new page in over 180 ms, rising 8 pt (both ease-out) | Switching settings pages. No blur: blurring a whole page halves the frame rate |
 | `delay.stagger` | 20 ms per item, max 6 | Toolbars and chrome appearing |
 
 Start every animation from the current presentation value. Never ignore or queue input while something animates.
@@ -137,19 +139,18 @@ Start every animation from the current presentation value. Never ignore or queue
 
 ### Settings window
 - **One sheet of glass.** The window is non-opaque with an `NSGlassEffectView` as its content (tinted 40% toward the window background so text reads over anything). This is the place to be generous with glass: it's what makes the app feel like it belongs to the desktop.
-- **A macOS 27 sidebar**, not the floating macOS 26 one: full height against the window's edge, on the clearest glass in the window. The page beside it is frosted further (window background at 45%), so the sidebar reads as the glassy part with no divider line. The traffic lights sit in the sidebar's head; the app places them and re-places them when the window's key state changes.
-- In SwiftUI, settings that redraw the page (the accent) live in an `ObservableObject`, not `@AppStorage`, and colours handed to SwiftUI are fresh `NSColor`s: SwiftUI caches a dynamic `NSColor` and won't redraw when its value changes.
-- Switching pages must keep up with clicking as fast as you can. Rows select on mouse down; every page is built once and kept, and a switch only fades the old one out (60 ms) and the new one in (180 ms, rising 8 pt). No blur on whole pages: it halves the frame rate. The highlight uses a quick spring (0.22, 0) so it never trails.
-- Pages load nothing heavy on the main thread when they appear (History decodes thumbnails in the background and keeps them).
+- **Fixed size** (Glint: 780 × 580). Pages scroll if they're taller; the window never resizes between pages.
+- **A macOS 27 sidebar**, not the floating macOS 26 one: full height against the window's edge, on the clearest glass in the window. The page beside it is frosted further (window background at 45%), so the sidebar reads as the glassy part with no divider line. The traffic lights sit in the sidebar's head; the app places them and re-places them when the window's key state or size changes.
 - **Coloured icon tiles**, as in System Settings: each page has a 22 pt rounded tile in its own colour with a white glyph. This is the one place colour is decorative; it makes pages quick to find.
-- One selection shape glides between rows (`motion.glide`). No dot.
-- **Fixed size** (780 × 580). Pages scroll if they're taller; the window never resizes between pages (a resizing window can't be made to feel smooth).
-- **Page change:** the new page rises into place and comes into focus (`page.in`) while the old one lifts away and softens (`page.out`).
+- **One selection shape** slides between rows (`motion.follow`). No dot.
+- **Switching keeps up with any click speed.** A row selects on mouse down. Every page is built once and kept, so a switch is only `page.switch`: no rebuild, no blur. Pages load nothing heavy as they appear (History decodes its thumbnails in the background when the window opens, and keeps them).
 - Few pages, each with enough in it. Merge thin pages (two rows is not a page). Glint: General, Shortcuts, Capture, Editing, History, About. App-level things (version, updates, source) live in About; the accent picker lives in General → Appearance.
 - **Groups:** a `headline` title above, one `surface.card` holding the rows, an optional `footnote` below. Rows have the label on the left and the control on the right.
 - **Controls in rows:** small native switches, menu pop-ups, segmented controls, plain buttons. The primary action is `glass.prominent`.
-- **Shortcut recorder:** the shortcut shows as bare keycaps in the row (`radius.xs`, 9% fill, 0.5 pt edge). No field around them. While recording: a capsule reading "Press keys…" with a soft ink light running around it (the only allowed loop). Keys drop in with `motion.bouncy`; the new shortcut glints.
+- **Accent picker:** a row of 18 pt swatches; the current one gets a white centre dot and a ring.
+- **Shortcut recorder:** the shortcut shows as bare keycaps in the row (`radius.xs`, 9% fill, 0.5 pt edge). No field around them. While recording: a capsule reading "Press keys…" with a soft ink light running around it (the only allowed loop). Keys drop in with `motion.bouncy`; the new shortcut glints. Leaving the page stops recording.
 - Changes apply instantly. No Save button.
+- **SwiftUI pitfalls:** a setting that recolours the page (the accent) lives in an `ObservableObject`, not `@AppStorage`, which stopped redrawing after a change. Hand SwiftUI fresh `NSColor`s: it caches a dynamic `NSColor` and won't redraw when its value changes.
 
 ### Floating toolbars over content (editors)
 - A top row of glass capsules: history and zoom on the left, the document name centred, export actions and the primary Done on the right.
@@ -170,7 +171,14 @@ Start every animation from the current presentation value. Never ignore or queue
 - **Appear** from their anchor with `scale.appear` and `motion.bouncy`. **Dismiss** with `motion.quick` to 0.97 and opacity 0.
 - When one of several stacked panels leaves, the rest reflow with `motion.smooth`.
 - Hover chrome lives in one glass container and appears with `delay.stagger`.
-- Editable values in a bar (a W × H size) are quiet capsules (8% fill, no bezel, no focus ring), not bordered boxes.
+- Editable values in a bar (a W × H size) are quiet capsules (8% fill, no bezel, no focus ring), not bordered boxes. The text is centred vertically in the capsule, while typing too: a plain `NSTextField` draws its text at the top of its box, so use a cell that centres it by the font's height.
+
+### Handles you drag (crop frames, resize handles)
+- **Generous grab zones.** An edge is grabbable along its whole length, 14 pt either side of the line; a corner along the whole length of its bracket. When zones overlap on a small frame, the nearest corner wins.
+- **Handles drawn outside the content still work.** If a bracket sits outside the view that handles the drag, route presses within reach of it to that view.
+- **Move by the drag, not to the pointer.** An edge moves by however far the pointer travelled, so grabbing slightly off the line never makes it jump.
+- **A press just outside a frame resizes it**; only a press well away from it starts a new one.
+- **The cursor tells you what a press will do:** resize arrows over a handle's zone, an open hand inside, a crosshair outside.
 
 ### Hover and press
 - 27: interactive glass gives the response.
@@ -207,12 +215,15 @@ import SwiftUI
 
 /// Motion tokens: one (duration, bounce) pair each, usable by SwiftUI and Core Animation alike.
 enum Motion {
-    case snap, quick, smooth, bouncy, push
+    case snap, follow, quick, hop, glide, smooth, bouncy, push
 
     var spec: (duration: Double, bounce: Double) {
         switch self {
         case .snap:   (0.12, 0)
+        case .follow: (0.22, 0)
         case .quick:  (0.25, 0)
+        case .hop:    (0.26, 0.18)
+        case .glide:  (0.35, 0.1)
         case .smooth: (0.35, 0.05)
         case .bouncy: (0.40, 0.2)
         case .push:   (0.45, 0.1)
