@@ -85,7 +85,7 @@ final class Editor: NSObject, NSWindowDelegate {
         root.layout()
         fit()
 
-        // Opening: ~98% → 100% with a small overshoot (~200 ms).
+        // Opening: ~98% → 100% on motion.smooth.
         let small = frame.insetBy(dx: frame.width * 0.01, dy: frame.height * 0.01)
         window.setFrame(small, display: false)
         window.alphaValue = 0
@@ -93,7 +93,7 @@ final class Editor: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()           // so never leave the editor behind the active app
         window.makeFirstResponder(canvas)
-        Tween.run(window, to: frame, alpha: 1, duration: 0.2, curve: Tween.backOut(1.2), alphaCurve: { min(1, $0 * 2) })
+        Tween.run(window, to: frame, alpha: 1, motion: .smooth, alphaCurve: { min(1, $0 * 2.5) })
     }
 
     // MARK: layout
@@ -260,6 +260,7 @@ final class Editor: NSObject, NSWindowDelegate {
         UserDefaults.standard.set(t.rawValue, forKey: "editorTool")
         if t != .select { canvas.selection = nil }
         rebuildOptions()
+        inspector.springIn(from: 0.97, dy: -4, motion: .smooth) // the new tool's options rise out of the bottom edge
     }
 
     var selectedItem: Item? { canvas.selection.flatMap { doc.items.indices.contains($0) ? doc.items[$0] : nil } }

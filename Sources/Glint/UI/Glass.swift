@@ -66,7 +66,15 @@ final class GlassView: NSView {
     let content = NSView()
     private var effect: NSView!
 
+    var radius: CGFloat {
+        didSet {
+            if #available(macOS 26, *), let g = effect as? NSGlassEffectView { g.cornerRadius = radius } else { effect.layer?.cornerRadius = radius }
+            layer?.cornerRadius = radius
+        }
+    }
+
     init(frame: NSRect, radius: CGFloat, style: Style = .regular, tint: NSColor? = nil) {
+        self.radius = radius
         super.init(frame: frame)
         content.frame = bounds
         content.autoresizingMask = [.width, .height]

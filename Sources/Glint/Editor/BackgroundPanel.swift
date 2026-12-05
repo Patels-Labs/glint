@@ -25,12 +25,12 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
         self.editor = editor
         super.init(frame: CGRect(x: 0, y: 0, width: 250, height: 600))
         wantsLayer = true
-        layer!.backgroundColor = Palette.capsule.cgColor // floats over the canvas like the rail and inspector
-        layer!.cornerRadius = 12
+        layer!.cornerRadius = 18
         layer!.cornerCurve = .continuous
-        layer!.borderWidth = 0.5
-        layer!.borderColor = Palette.panelBorder.cgColor
         layer!.masksToBounds = true
+        let glass = GlassView(frame: bounds, radius: 18) // floats beside the canvas like the rail and inspector
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
         let scroll = NSScrollView(frame: bounds)
         scroll.autoresizingMask = [.width, .height]
         scroll.drawsBackground = false

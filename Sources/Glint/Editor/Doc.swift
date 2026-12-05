@@ -86,8 +86,8 @@ enum Palette {
     static let icon = dev(0xEBEBF0)
     static let muted = dev(0x9A9AA0)
 
-    // Accent: the blue from the app icon. Selection handles and halos use it too.
-    static let selected = dev(0x3D8BFF)
+    // Accent: ink, from the app icon (design system §5). Selection handles keep the brighter blue to read on any image.
+    static let selected = Ink.ink
     static let accent = selected
     static let handle = hex(0x3D8BFF), halo = hex(0x3D8BFF, 0.45)
 }
