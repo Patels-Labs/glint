@@ -35,7 +35,7 @@ final class Editor: NSObject, NSWindowDelegate {
     private var zoomButton: EButton!
     private var titleChip: DragPill!
     private var sidebar: BackgroundPanel?
-    private var cropSizeButton: EButton!, cropW = NSTextField(), cropH = NSTextField(), revertButton: EButton!
+    private var cropSizeButton: EButton!, cropW = CenteredField(), cropH = CenteredField(), revertButton: EButton!
     private var ratioPopup = NSPopUpButton()
 
     static let titleHeight: CGFloat = 52
@@ -982,9 +982,9 @@ final class Editor: NSObject, NSWindowDelegate {
             well.wantsLayer = true
             well.layer!.cornerRadius = 12
             well.layer!.backgroundColor = Palette.button.cgColor
-            f.frame = CGRect(x: 4, y: 3, width: 50, height: 18)
             f.alignment = .center
             f.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            f.frame = well.bounds.insetBy(dx: 4, dy: 0) // CenteredField centres the text in the capsule
             f.isBordered = false
             f.drawsBackground = false
             f.focusRingType = .none

@@ -465,3 +465,28 @@ final class ResizeView: NSView {
         done(w.integerValue, h.integerValue)
     }
 }
+
+/// A borderless field whose text sits centred vertically (a plain NSTextField draws it at the top of its box), for
+/// numbers in a capsule well.
+final class CenteredField: NSTextField {
+    override class var cellClass: AnyClass? { get { CenteredFieldCell.self } set {} }
+}
+
+final class CenteredFieldCell: NSTextFieldCell {
+    override func drawingRect(forBounds rect: NSRect) -> NSRect {
+        var r = super.drawingRect(forBounds: rect)
+        guard let font else { return r }
+        let h = ceil(font.ascender - font.descender + font.leading)
+        if h < r.height { r.origin.y += ((r.height - h) / 2).rounded(); r.size.height = h }
+        return r
+    }
+
+    // The field editor (while typing) goes in the same centred box.
+    override func edit(withFrame rect: NSRect, in v: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+        super.edit(withFrame: drawingRect(forBounds: rect), in: v, editor: editor, delegate: delegate, event: event)
+    }
+
+    override func select(withFrame rect: NSRect, in v: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+        super.select(withFrame: drawingRect(forBounds: rect), in: v, editor: editor, delegate: delegate, start: start, length: length)
+    }
+}

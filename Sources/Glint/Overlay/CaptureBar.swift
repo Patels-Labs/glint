@@ -102,7 +102,7 @@ final class AIOView: NSView {
     private let hint = NSTextField(labelWithString: "Drag to select capture area.")
     private let hintPill = NSView()
     private let bar = NSView()
-    private let wField = NSTextField(), hField = NSTextField()
+    private let wField = CenteredField(), hField = CenteredField()
 
     init(screen: NSScreen, owner: CaptureBar) {
         self.owner = owner
@@ -181,9 +181,9 @@ final class AIOView: NSView {
             well.wantsLayer = true
             well.layer!.cornerRadius = 13
             well.layer!.backgroundColor = NSColor(white: 1, alpha: 0.08).cgColor
-            f.frame = CGRect(x: 4, y: 4, width: 54, height: 18)
             f.alignment = .center
             f.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+            f.frame = well.bounds.insetBy(dx: 4, dy: 0) // CenteredField centres the text in the capsule
             f.isBordered = false
             f.drawsBackground = false
             f.focusRingType = .none
