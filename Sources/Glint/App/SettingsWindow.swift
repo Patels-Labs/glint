@@ -24,6 +24,9 @@ final class SettingsWindow {
             w.isReleasedWhenClosed = false
             w.setContentSize(SettingsRoot.size) // the content runs under the titlebar
             w.center()
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                SettingsModel.shared.closeHistory() // drops the app-wide event monitors with the sheet
+            }
             window = w
         }
         let m = SettingsModel.shared
@@ -73,7 +76,7 @@ private final class SettingsModel: ObservableObject {
     static let shared = SettingsModel()
     @Published var pane = Pane.general
     @Published var history = false
-    private var swipe: Any?
+    private var swipe: Any?, escape: Any?
     private var pull: CGFloat = 0
 
     private var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -87,6 +90,12 @@ private final class SettingsModel: ObservableObject {
     func openHistory() {
         withAnimation(push) { history = true }
         guard swipe == nil else { return }
+        // Esc goes back too (a key monitor: nothing in the pane holds focus, so onExitCommand can't see it).
+        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard e.keyCode == 53, e.window?.title == "Glint Settings", let self else { return e }
+            closeHistory()
+            return nil
+        }
         pull = 0
         // Two fingers moving down (in the fingers' direction, whatever the scroll setting) pull the sheet back down.
         swipe = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
@@ -101,8 +110,9 @@ private final class SettingsModel: ObservableObject {
 
     func closeHistory() {
         withAnimation(push) { history = false }
-        if let swipe { NSEvent.removeMonitor(swipe) }
+        for m in [swipe, escape].compactMap({ $0 }) { NSEvent.removeMonitor(m) }
         swipe = nil
+        escape = nil
     }
 }
 
@@ -119,7 +129,6 @@ private struct SettingsRoot: View {
         .frame(width: Self.size.width, height: Self.size.height)
         .ignoresSafeArea() // the sidebar runs up under the traffic lights
         .tint(ink)
-        .onExitCommand { if m.history { m.closeHistory() } }
     }
 
     private var sidebar: some View {

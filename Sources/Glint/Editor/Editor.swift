@@ -40,8 +40,8 @@ final class Editor: NSObject, NSWindowDelegate {
     private var ratioPopup = NSPopUpButton()
 
     static let titleHeight: CGFloat = 52
-    /// Room kept clear around the image for the top row, the floating rail and the inspector when fitting.
-    static let fitMargins = CGSize(width: 168, height: 188)
+    /// Room kept clear around the image for the floating rail and inspector when fitting (below the top row).
+    static let fitMargins = CGSize(width: 168, height: 136)
 
     static let zoomSteps: [CGFloat] = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
 
@@ -75,9 +75,9 @@ final class Editor: NSObject, NSWindowDelegate {
     private func show(on screen: NSScreen) {
         // Window fits the image at ≤100% within the screen, with room for the floating rail and inspector.
         let vf = screen.visibleFrame, img = doc.layout.canvas, m = Editor.fitMargins
-        let z = min(1, (vf.height - m.height - 40) / img.height, (vf.width * 0.85 - m.width) / img.width)
+        let z = min(1, (vf.height - Editor.titleHeight - m.height - 40) / img.height, (vf.width * 0.85 - m.width) / img.width)
         let size = CGSize(width: max(760, (img.width * z).rounded() + m.width),
-                          height: max(600, (img.height * z).rounded() + m.height))
+                          height: max(600, (img.height * z).rounded() + m.height + Editor.titleHeight))
         let frame = CGRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height).integral
         window.setFrame(frame, display: true)
         window.layoutIfNeeded()
@@ -116,6 +116,9 @@ final class Editor: NSObject, NSWindowDelegate {
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
         scroll.allowsMagnification = true
+        // The canvas runs under the top row: inset it so the image's top edge can always scroll clear of the capsules.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsets(top: Editor.titleHeight, left: 0, bottom: 0, right: 0)
         scroll.minMagnification = 0.1
         scroll.maxMagnification = 32
         scroll.backgroundColor = Palette.canvasPattern
@@ -694,7 +697,7 @@ final class Editor: NSObject, NSWindowDelegate {
 
     func fit() {
         let m = Editor.fitMargins, size = canvas.frame.size
-        let avail = CGSize(width: max(100, scroll.frame.width - m.width), height: max(100, scroll.frame.height - m.height))
+        let avail = CGSize(width: max(100, scroll.frame.width - m.width), height: max(100, scroll.frame.height - Editor.titleHeight - m.height))
         setZoom(min(1, avail.width / size.width, avail.height / size.height))
     }
 
@@ -936,7 +939,7 @@ final class Editor: NSObject, NSWindowDelegate {
     private func setCropChrome(_ on: Bool) {
         options.isHidden = on; cropTools.isHidden = !on
         rail.isHidden = on
-        scroll.backgroundColor = on ? Palette.cropCanvas : Palette.canvas
+        scroll.backgroundColor = on ? Palette.cropCanvas : Palette.canvasPattern
         layoutInspector()
     }
 
@@ -1075,13 +1078,14 @@ final class Bar: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
 }
 
-/// Keeps the canvas centred when it is smaller than the viewport.
+/// Keeps the canvas centred when it is smaller than the viewport (the part below the top inset; the canvas is flipped).
 final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var r = super.constrainBoundsRect(proposed)
         guard let doc = documentView?.frame else { return r }
+        let top = contentInsets.top
         if r.width > doc.width { r.origin.x = (doc.width - r.width) / 2 }
-        if r.height > doc.height { r.origin.y = (doc.height - r.height) / 2 }
+        if r.height - top > doc.height { r.origin.y = (doc.height - r.height - top) / 2 }
         return r
     }
 }

@@ -285,6 +285,7 @@ final class GripView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { frame.contains(point) ? self : nil } // the grip, not its glass
     private var started = false
     override func mouseDown(with event: NSEvent) { started = false }
     override func mouseDragged(with event: NSEvent) {

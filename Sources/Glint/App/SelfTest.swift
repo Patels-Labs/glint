@@ -25,7 +25,7 @@ enum SelfTest {
             check(abs(m.curve(0)) < 1e-9 && abs(m.curve(1) - 1) < 0.002, "spring \(m) ends at 1")
         }
         let samples = (0...100).map { Double($0) / 100 }
-        check(samples.contains { Motion.bouncy.curve($0) > 1.01 }, "bouncy overshoots")
+        check(Motion.reduced || samples.contains { Motion.bouncy.curve($0) > 1.01 }, "bouncy overshoots") // Reduce Motion: no bounce
         check(!samples.contains { Motion.snap.curve($0) > 1.0001 }, "snap never overshoots")
 
         var c = DateComponents(); (c.year, c.month, c.day, c.hour, c.minute, c.second) = (2026, 10, 15, 9, 5, 7)
