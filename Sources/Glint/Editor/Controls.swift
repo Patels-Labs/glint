@@ -40,14 +40,90 @@ final class EButton: NSButton {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+
+    // Clear buttons get a soft fill under the pointer (motion.snap).
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { hover(true) }
+    override func mouseExited(with event: NSEvent) { hover(false) }
+    private func hover(_ on: Bool) {
+        guard let layer, fill.alphaComponent == 0, isEnabled else { return }
+        let to = (on ? NSColor(white: 1, alpha: 0.12) : NSColor.clear).cgColor
+        let a = Motion.snap.animation("backgroundColor")
+        a.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
+        a.toValue = to
+        layer.backgroundColor = to
+        layer.add(a, forKey: "hover")
+    }
+
     @objc private func fire() { if let h = handlerWithSelf { h(self) } else { handler() } }
 }
 
-/// The tool rail's tool column: 36×32 cells stacked vertically, the selected tool on an accent tile.
+/// The tool rail's tool column: 36×32 cells stacked vertically. The selected tool sits under the lens (design system
+/// §1b): a raised clear tile with an ink glyph and a glowing ink dot on its leading edge, sliding between tools.
 final class ToolStrip: NSView, NSViewToolTipOwner {
     static let cell = CGSize(width: 36, height: 32)
     var onSelect: ((Tool) -> Void)?
-    var selected = Tool.arrow { didSet { needsDisplay = true } }
+    var selected = Tool.arrow { didSet { needsDisplay = true; moveLens(from: oldValue) } }
+    private let lens = NSView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        lens.wantsLayer = true
+        let l = lens.layer!
+        l.backgroundColor = NSColor(white: 1, alpha: 0.16).cgColor
+        l.cornerRadius = 9
+        l.cornerCurve = .continuous
+        l.borderWidth = 0.5
+        l.borderColor = NSColor(white: 1, alpha: 0.22).cgColor
+        let dot = CALayer()
+        dot.frame = CGRect(x: 2, y: 12, width: 4, height: 4)
+        dot.cornerRadius = 2
+        dot.backgroundColor = Ink.light.cgColor
+        dot.shadowColor = Ink.light.cgColor
+        dot.shadowOpacity = 0.9
+        dot.shadowRadius = 3
+        dot.shadowOffset = .zero
+        l.addSublayer(dot)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The lens lives just under the strip in its superview, so the glyphs draw on top of it.
+    override func viewDidMoveToSuperview() {
+        lens.removeFromSuperview()
+        superview?.addSubview(lens, positioned: .below, relativeTo: self)
+        placeLens()
+    }
+    override func setFrameOrigin(_ p: NSPoint) { super.setFrameOrigin(p); placeLens() }
+    private func lensFrame(_ t: Tool) -> CGRect {
+        guard let superview, let i = Tool.toolbar.firstIndex(of: t) else { return .zero }
+        return convert(rect(i).insetBy(dx: 3, dy: 2), to: superview)
+    }
+    private func placeLens() { lens.frame = lensFrame(selected); lens.isHidden = !Tool.toolbar.contains(selected) }
+
+    /// Slides with motion.snap and stretches up to 8% along the way (stretch.lens).
+    private func moveLens(from old: Tool) {
+        let from = lensFrame(old), to = lensFrame(selected)
+        placeLens()
+        guard let l = lens.layer, from != .zero, from != to, !lens.isHidden else { return }
+        let slide = Motion.snap.animation("position")
+        slide.fromValue = l.presentation()?.position ?? from.origin
+        slide.toValue = l.position
+        l.add(slide, forKey: "slide")
+        guard !Motion.reduced else { return }
+        let c = CGPoint(x: to.width / 2, y: to.height / 2), k = min(1.08, 1 + abs(to.minY - from.minY) / 400)
+        func scaleY(_ s: CGFloat) -> CATransform3D {
+            CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(c.x, c.y, 0), 1 / s.squareRoot(), s, 1), -c.x, -c.y, 0)
+        }
+        let stretch = CAKeyframeAnimation(keyPath: "transform")
+        stretch.values = [scaleY(1), scaleY(k), scaleY(1)].map { NSValue(caTransform3D: $0) }
+        stretch.keyTimes = [0, 0.4, 1]
+        stretch.duration = slide.duration
+        l.add(stretch, forKey: "stretch")
+    }
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -72,11 +148,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     override func draw(_ dirtyRect: NSRect) {
         for (i, t) in Tool.toolbar.enumerated() {
             let r = rect(i)
-            if t == selected {
-                Palette.accent.setFill()
-                NSBezierPath(roundedRect: r.insetBy(dx: 3, dy: 2), xRadius: 8, yRadius: 8).fill()
-            }
-            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? .white : Palette.icon) else { continue }
+            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? Ink.light : Palette.icon) else { continue }
             img.draw(in: CGRect(x: (r.midX - 9).rounded(), y: (r.midY - 9).rounded(), width: 18, height: 18)) // whole pixels: no blur
         }
     }
@@ -87,19 +159,22 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     }
 }
 
-/// A floating rounded panel over the canvas (tool rail, inspector, zoom chip, background panel).
+/// A floating glass panel over the canvas (tool rail, inspector, zoom chip). Short panels are capsules.
 final class FloatingPanel: NSView {
+    private let glass = GlassView(frame: .zero, radius: 16)
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer!.backgroundColor = Palette.capsule.withAlphaComponent(0.97).cgColor
-        layer!.cornerRadius = 12
-        layer!.cornerCurve = .continuous
-        layer!.borderWidth = 0.5
-        layer!.borderColor = Palette.panelBorder.cgColor
-        shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.35); s.shadowBlurRadius = 14; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
+        glass.frame = bounds
+        glass.autoresizingMask = [.width, .height]
+        addSubview(glass)
+        if #unavailable(macOS 26) { // Liquid Glass brings its own shadow
+            shadow = { let s = NSShadow(); s.shadowColor = NSColor(white: 0, alpha: 0.35); s.shadowBlurRadius = 14; s.shadowOffset = NSSize(width: 0, height: -4); return s }()
+        }
     }
     required init?(coder: NSCoder) { fatalError() }
+    override func layout() { super.layout(); glass.radius = min(18, bounds.height / 2) }
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 }
