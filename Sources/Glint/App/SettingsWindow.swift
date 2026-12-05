@@ -69,33 +69,28 @@ private struct SettingsRoot: View {
     }
 }
 
-/// The page area. A new page rises a few points into place, fading and coming into focus, while the old one fades
-/// and softens out: one motion (motion.glide), the same one the sidebar's selection makes.
+/// The page area. Every page is built once and kept: switching only fades one out and the next in (the new one
+/// rising a few points), so a click lands at once however fast pages are flipped. No blur: blurring a whole page
+/// every frame halved the frame rate.
 private struct Detail: View {
     @ObservedObject private var m = SettingsModel.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
-            ScrollView {
-                PaneView(pane: m.pane)
+            ForEach(Pane.allCases, id: \.self) { p in
+                let on = p == m.pane
+                ScrollView { PaneView(pane: p) }
+                    .scrollIndicators(.automatic)
+                    .opacity(on ? 1 : 0)
+                    .offset(y: on || reduceMotion ? 0 : 8)
+                    .allowsHitTesting(on)
+                    .accessibilityHidden(!on)
+                    .animation(on ? .easeOut(duration: 0.18) : .easeOut(duration: 0.06), value: on) // the old page is gone almost at once; the new one eases in
             }
-            .scrollIndicators(.automatic)
-            .id(m.pane)
-            .transition(.asymmetric(
-                insertion: .modifier(active: PageShift(y: 14, blur: 8, opacity: 0), identity: PageShift(y: 0, blur: 0, opacity: 1)),
-                removal: .modifier(active: PageShift(y: -6, blur: 8, opacity: 0), identity: PageShift(y: 0, blur: 0, opacity: 1))
-                    .animation(.easeOut(duration: 0.16)))) // the old page gets out of the way quickly
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
-    }
-}
-
-private struct PageShift: ViewModifier {
-    let y: CGFloat, blur: CGFloat, opacity: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    func body(content: Content) -> some View {
-        content.offset(y: reduceMotion ? 0 : y).blur(radius: reduceMotion ? 0 : blur).opacity(opacity)
     }
 }
 
@@ -105,7 +100,8 @@ private final class SettingsModel: ObservableObject {
 
     func select(_ p: Pane) {
         guard p != pane else { return }
-        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .spring(duration: 0.35, bounce: 0.1)) { pane = p } // motion.glide
+        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .spring(duration: 0.22, bounce: 0)) { pane = p } // quick: the highlight must keep up with fast clicking
+        if p == .history { HistoryThumbs.shared.load() }
     }
 }
 
@@ -125,27 +121,33 @@ private struct Sidebar: View {
                 .offset(y: CGFloat(Pane.allCases.firstIndex(of: m.pane)!) * Self.rowHeight)
             VStack(spacing: 0) {
                 ForEach(Pane.allCases, id: \.self) { p in
-                    Button { m.select(p) } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: p.icon)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 22, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tile.gradient))
-                            Text(p.rawValue).font(.system(size: 13, weight: m.pane == p ? .semibold : .regular))
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, 7)
-                        .frame(height: Self.rowHeight)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    row(p)
+                        // Selects on mouse down, as native sidebars do, rather than waiting for the click to finish.
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in m.select(p) })
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(m.pane == p ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { m.select(p) }
                 }
             }
         }
         .padding(.horizontal, 8)
         .padding(.top, Self.top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func row(_ p: Pane) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: p.icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(p.tile.gradient))
+            Text(p.rawValue).font(.system(size: 13, weight: m.pane == p ? .semibold : .regular))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 7)
+        .frame(height: Self.rowHeight)
+        .contentShape(Rectangle())
     }
 }
 
@@ -375,6 +377,7 @@ private struct ShortcutsPane: View {
 private struct ShortcutField: View {
     let action: HotkeyAction
     @StateObject private var m = RecorderModel()
+    @ObservedObject private var settings = SettingsModel.shared // pages stay alive: stop listening when one is left
 
     var body: some View {
         Button { m.recording ? m.stop() : m.start(action) } label: {
@@ -405,6 +408,7 @@ private struct ShortcutField: View {
         .help("Click to record a new shortcut")
         .onAppear { m.current = Settings.shortcut(action) }
         .onDisappear { m.stop() }
+        .onChange(of: settings.pane) { m.stop() }
     }
 }
 
