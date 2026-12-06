@@ -6,5 +6,6 @@
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
   // Deploying creates the DNS record for this subdomain on the patelheet.com zone.
+  "previews": {},
   "routes": [{ "pattern": "glint.patelheet.com", "custom_domain": true }]
 }
