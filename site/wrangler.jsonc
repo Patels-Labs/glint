@@ -5,7 +5,8 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
-  // Deploying creates the DNS record for this subdomain on the patelheet.com zone.
+  // Pull request builds run `wrangler preview`, which needs this block, even empty.
   "previews": {},
+  // Deploying creates the DNS record for this subdomain on the patelheet.com zone.
   "routes": [{ "pattern": "glint.patelheet.com", "custom_domain": true }]
 }
