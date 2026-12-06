@@ -296,12 +296,19 @@ if ($('.ticket')) {
 }
 
 /* ---------- Deployed sites: say which version the download button gets ---------- */
-// The Worker reads the same appcast.xml as Sparkle, so this always matches what the app itself would update to.
-if (document.body.hasAttribute('data-latest')) {
+// The Worker reads the same source the app updates from (Sparkle's appcast, or the App Store), so this always matches.
+// data-latest holds the line to show, with {version}, {size} and {os} filled in from /latest.json.
+if (document.body.dataset.latest) {
   fetch('/latest.json').then(r => r.ok ? r.json() : null).then(l => {
+    if (l?.soon) { // in review: the Worker's /download goes to GitHub until the App Store has it
+      $('.btn').textContent = 'See it on GitHub'
+      $('.cta .small').textContent = 'Coming soon to the App Store. Free, for iPhone.'
+      return
+    }
     if (!l?.version) return
-    const v = $('.ver'), mb = l.size ? ` · ${(l.size / 1e6).toFixed(1)} MB` : ''
+    const v = $('.ver'), size = l.size ? ` · ${(l.size / 1e6).toFixed(1)} MB` : ''
     v.textContent = `v${l.version}`; v.href = l.notes; v.title = `What’s new in ${l.version}`; v.hidden = false
-    $('.cta .small').textContent = `Version ${l.version}${mb}. Free and open source, for macOS ${parseInt(l.minimumSystemVersion) || 26} or later.`
+    $('.cta .small').textContent = document.body.dataset.latest
+      .replace('{version}', l.version).replace('{size}', size).replace('{os}', parseInt(l.minimumSystemVersion) || 26)
   }).catch(() => {})
 }
