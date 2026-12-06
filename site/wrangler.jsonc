@@ -1,0 +1,10 @@
+{
+  // glint.patelheet.com: the static site in public/, plus worker.js for /download and /latest.json.
+  // "name" must match the Worker's name in the Cloudflare dashboard. Workers Builds deploys it from this folder.
+  "name": "glint-site",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  // Deploying creates the DNS record for this subdomain on the patelheet.com zone.
+  "routes": [{ "pattern": "glint.patelheet.com", "custom_domain": true }]
+}

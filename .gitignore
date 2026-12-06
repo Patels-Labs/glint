@@ -4,3 +4,6 @@ build/
 dmg/
 *.dmg
 .swiftpm/
+
+# Cloudflare dev cache
+site/.wrangler/
