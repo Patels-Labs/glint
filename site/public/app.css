@@ -9,6 +9,10 @@ a{color:inherit}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :focus-visible{outline:var(--line) solid var(--text);outline-offset:4px;border-radius:10px}
 ::selection{background:var(--ink);color:var(--paper)}
+/* On ink fills the colours swap. Headings set tighter than one line overlap, so a solid band would cover the line above: they get a see-through one. */
+footer ::selection,.btn::selection,.stub ::selection,.clip:first-child ::selection,.box span::selection{background:var(--paper);color:var(--ink)}
+h1::selection,.list h2::selection,.film::selection{background:color-mix(in srgb,var(--ink) 30%,transparent);color:var(--ink)}
+footer h2::selection,.stub::selection{background:color-mix(in srgb,var(--paper) 30%,transparent);color:var(--paper)}
 svg{display:block;overflow:visible}
 .pen{fill:none;stroke:var(--ink);stroke-width:var(--line);stroke-linecap:round;stroke-linejoin:round}
 .pen .s,.s{fill:currentColor;stroke:currentColor}
