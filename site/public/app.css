@@ -1,0 +1,140 @@
+/* One pen, two colours per app. Each page sets --ink, --paper and --text on <html>. */
+*{box-sizing:border-box}
+html{background:var(--paper);color:var(--text);-webkit-font-smoothing:antialiased;scroll-behavior:smooth;--line:4px}
+body{margin:0;font:500 19px/1.45 Satoshi,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.brand,.btn,.film,.to{font-family:Gabarito,system-ui,sans-serif}
+h1,h2,h3,p,ul{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:var(--line) solid var(--text);outline-offset:4px;border-radius:10px}
+::selection{background:var(--ink);color:var(--paper)}
+svg{display:block;overflow:visible}
+.pen{fill:none;stroke:var(--ink);stroke-width:var(--line);stroke-linecap:round;stroke-linejoin:round}
+.pen .s,.s{fill:currentColor;stroke:currentColor}
+.pen{color:var(--ink)}
+
+header{position:relative;z-index:3;display:flex;align-items:center;gap:28px;padding:22px 40px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:26px;letter-spacing:-.02em;text-decoration:none;color:var(--ink);margin-right:auto}
+.brand svg{width:46px;height:46px}.brand [stroke-dasharray]{stroke-dasharray:0 12.6}
+header a:not(.brand){font-weight:700;text-decoration:none}
+header a:not(.brand):hover{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+
+.hero{position:relative;min-height:max(820px,100svh);margin-top:-90px;padding:118px 40px 40px;overflow:clip}
+h1{font-weight:900;font-size:clamp(60px,calc((100vw - 490px)/7),172px);line-height:.88;letter-spacing:-.035em;color:var(--ink)}
+.lede{max-width:31em;margin:30px 0 26px;font-size:21px}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px}
+.btn{display:inline-block;padding:15px 26px 17px;border-radius:16px;background:var(--ink);color:var(--paper);font-weight:800;font-size:22px;letter-spacing:-.01em;text-decoration:none;transition:rotate var(--glide-ms) var(--glide),scale var(--snap-ms) var(--snap)}
+.btn:hover{rotate:-3deg}
+.btn:active{scale:.97}
+.small{font-size:16px}
+kbd{font:700 15px/1 system-ui;padding:4px 7px;border:2px solid currentColor;border-radius:7px;white-space:nowrap}
+
+.list{padding:90px 40px 120px}
+.list li{display:grid;grid-template-columns:84px 1.15fr 1fr;align-items:center;gap:28px;padding:22px 0}
+.list li+li{border-top:var(--line) solid var(--ink)}
+.list li svg{width:72px;height:72px;stroke-width:6;rotate:-8deg}
+.list h2{font-weight:800;font-size:clamp(28px,3.6vw,58px);line-height:.98;letter-spacing:-.035em;color:var(--ink)}
+.list li svg,.list h2{transition:rotate var(--bouncy-ms) var(--bouncy),scale var(--bouncy-ms) var(--bouncy),translate var(--glide-ms) var(--glide)}
+.list li:hover svg{rotate:8deg;scale:1.22}
+.list li:hover h2{translate:14px 0}
+.list p{font-weight:700;text-wrap:balance}
+
+footer{background:var(--ink);color:var(--paper);padding:80px 40px 44px}
+footer h2{font-weight:900;font-size:clamp(48px,8vw,124px);line-height:.88;letter-spacing:-.045em}
+.kin{display:flex;flex-wrap:wrap;gap:20px 56px;margin:48px 0 72px}
+.kin a{display:flex;align-items:center;gap:20px;text-decoration:none;font-weight:700;max-width:420px}
+.kin img{width:128px;height:128px;border-radius:29px;transition:rotate var(--bouncy-ms) var(--bouncy),scale var(--snap-ms) var(--snap)}
+.kin a:hover img{rotate:-8deg}
+.kin a:active img{scale:.97}
+.kin b{display:block;font:800 34px/1 Gabarito,sans-serif;letter-spacing:-.03em;margin-bottom:6px}
+.fine{display:flex;flex-wrap:wrap;gap:8px 28px;font-weight:700}
+
+/* Cubby: scraps on the left, the drawer on the right */
+.scraps{display:flex;flex-wrap:wrap;gap:20px 26px;margin-top:56px;font-size:23px;max-width:calc(100% - 440px)}
+.scrap{max-width:100%;overflow-wrap:anywhere;padding:15px 20px;border:var(--line) solid var(--ink);border-radius:16px;font-weight:700;text-align:left;background:var(--paper);transition:rotate var(--glide-ms) var(--glide),scale var(--snap-ms) var(--snap)}
+.scrap:nth-child(odd){rotate:-3deg}.scrap:nth-child(even){rotate:2deg}
+.scrap:hover{rotate:-8deg}
+.scrap:active{scale:.97}
+/* Things in flight: app.js moves them with `translate` and sets --k from 1 (just left) to 0 (arrived). */
+.fly,.scrap.fly{position:absolute;z-index:9;margin:0;pointer-events:none;transform-origin:0 0;rotate:calc(var(--k,1) * -6deg)}
+.drawer{position:absolute;z-index:2;top:96px;right:24px;bottom:24px;width:380px;padding:22px;border:var(--line) solid var(--ink);border-radius:30px;background:var(--paper);display:flex;flex-direction:column;transition:transform var(--smooth-ms) var(--smooth),visibility var(--smooth-ms)}
+.drawer.shut{transform:translateX(430px);visibility:hidden}
+.drawer h2{font-weight:800;font-size:28px;letter-spacing:-.03em;color:var(--ink);margin-bottom:14px}
+.clips{margin:0 -18px;padding:6px 18px 0;flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px}
+.clip:not(:first-child):hover{background:color-mix(in srgb,var(--ink) 8%,var(--paper))}
+.clip:active{scale:.97}
+.clip:first-child{position:relative;z-index:1}
+.clip{transition:background-color var(--snap-ms) var(--snap),scale var(--snap-ms) var(--snap);flex:none;width:100%;text-align:left;border:var(--line) solid var(--ink);border-radius:16px;padding:12px 16px;font-weight:700;overflow-wrap:anywhere}
+.clip small{display:block;font-size:15px;margin-top:3px}
+.clip span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.clip:first-child{background:var(--ink);color:var(--paper);font-size:20px}
+.clip:first-child small{font-size:19px}
+.clip i{display:block;height:54px;border-radius:9px;margin-bottom:8px}
+.clip .blur{filter:blur(7px);transition:filter var(--quick-ms) var(--quick)}.clip:hover .blur,.clip:focus-visible .blur{filter:none}
+.drawer p{padding-top:14px;font-weight:700;font-size:16px}
+
+/* Glint: the whole page is a screen */
+.glint{cursor:crosshair;user-select:none;-webkit-user-select:none}
+.desk{position:absolute;left:0;right:0;bottom:0;width:100%;height:auto;pointer-events:none}
+.box .halo{stroke:var(--paper);stroke-width:12px}
+.box{position:absolute;z-index:4;pointer-events:none;color:var(--ink)}
+.box svg{position:absolute;inset:0;width:100%;height:100%}
+.box span{position:absolute;right:0;top:calc(100% + 10px);padding:3px 9px;border-radius:8px;background:var(--ink);color:var(--paper);box-shadow:0 0 0 3px var(--paper);font-weight:700;font-size:15px;white-space:nowrap}
+.pops{position:fixed;z-index:5;right:24px;top:96px;display:flex;flex-direction:column;align-items:flex-end;gap:16px}
+.pop{position:relative;color:var(--text);box-shadow:0 0 0 4px var(--paper);border:var(--line) solid var(--ink);border-radius:18px;background:var(--paper);overflow:hidden;cursor:grab;touch-action:none}
+.pop.pinned{position:fixed;z-index:6}
+.pop:active{cursor:grabbing}
+.pop .view{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
+.pop button{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:10px;background:var(--ink);color:var(--paper);font:800 18px/1 Gabarito;opacity:0;transition:opacity var(--snap-ms) var(--snap)}
+.pop:hover button,.pop button:focus-visible{opacity:1}
+
+/* Scene Stash: a ticket you can tear, and the night it builds */
+.night{position:absolute;right:40px;top:118px;width:360px}
+.night h2{font-weight:800;font-size:28px;letter-spacing:-.03em;color:var(--ink);padding-bottom:12px;border-bottom:var(--line) dotted var(--ink)}
+.night li{display:flex;gap:16px;padding:13px 0;font-weight:700;border-bottom:2px solid color-mix(in srgb,var(--ink) 35%,var(--paper))}
+.night time{color:var(--ink);font-variant-numeric:tabular-nums}
+.ticket{position:relative;display:flex;width:min(860px,calc(100% - 400px));height:248px;margin:70px 0 0 8px;transform:rotate(-4deg);transform-origin:0 100%;color:var(--ink)}
+.body{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:26px 34px;border:10px solid var(--ink);border-right:10px dotted var(--ink);border-radius:38px 0 0 38px}
+.film{font-weight:900;font-size:clamp(34px,5vw,72px);line-height:.9;letter-spacing:-.04em}
+.body p{font-weight:700;color:var(--text)}
+.stub{width:190px;margin-left:12px;border-radius:6px 38px 38px 6px;background:var(--ink);color:var(--paper);font:900 34px/.92 Gabarito,sans-serif;letter-spacing:-.03em;transform-origin:0 100%;touch-action:pan-y;transition:rotate var(--glide-ms) var(--glide),translate var(--glide-ms) var(--glide),scale var(--snap-ms) var(--snap)}
+.stub:hover{rotate:6deg;translate:6px 0}
+.stub:active{scale:.97}
+.ticket.fly{position:absolute;margin:0;transform:none;transform-origin:0 100%;rotate:calc(var(--k,1) * -4deg);scale:calc(.2 + var(--k,1) * .8);opacity:calc(.25 + var(--k,1))}
+
+@media (max-width:1000px){
+  header,.hero,.list,footer{padding-left:20px;padding-right:20px}
+  header{gap:18px}header a:not(.brand):not(.keep){display:none}
+  .hero{min-height:0;padding-bottom:60px}
+  h1{font-size:min(15vw,130px)}
+  .scraps{max-width:none;margin-top:40px;font-size:19px}
+  .drawer,.night{position:static;width:auto;margin-top:44px}.drawer{height:480px}.drawer.shut{display:none}
+  .drawer p{display:none}
+  .glint .hero{padding-bottom:calc(40vw + 40px)}
+  .desk{width:190%;right:auto;left:-64%}
+  .pops{top:auto;right:16px;bottom:16px}
+  .ticket{width:100%;height:190px;margin-top:50px}.body{padding:16px 18px;border-width:7px}.stub{width:104px;font-size:21px}
+  .list{padding-top:50px;padding-bottom:70px}
+  .list li{grid-template-columns:54px 1fr;gap:6px 18px;padding:18px 0}.list li svg{width:54px;height:54px}.list p{grid-column:2}
+  .kin img{width:88px;height:88px;border-radius:20px}
+}
+/* The glint (design system section 2): one band of light across something that just committed. */
+.lit{overflow:hidden;isolation:isolate}
+.lit::after{content:'';position:absolute;inset:0;z-index:9;pointer-events:none;background:linear-gradient(105deg,transparent 30%,rgb(255 255 255 / .55) 50%,transparent 70%);animation:sweep 600ms ease-out forwards}
+.clip.lit,.night li.lit{position:relative}
+@keyframes sweep{from{translate:-100% 0}to{translate:100% 0}}
+@keyframes brighten{50%{filter:brightness(1.15)}}
+
+/* Reduce Motion: nothing slides or tilts; things cross-fade in place, and the glint becomes a brighten. */
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition-property:opacity,background-color,filter!important}
+  .lit::after{display:none}.lit{animation:brighten 200ms ease-out}
+}
+
+/* Version of the newest release, filled in from /latest.json on the deployed sites */
+.brand{margin-right:0}
+.ver{margin-right:auto;padding:3px 9px;border:2px solid var(--ink);border-radius:9px;color:var(--ink);font:800 14px/1 Gabarito,sans-serif;text-decoration:none!important;transition:scale var(--snap-ms) var(--snap)}
+.ver:active{scale:.97}
+.ver[hidden]+.keep{margin-left:auto}
