@@ -26,6 +26,9 @@ jobs:
   notes:
     needs: release-please
     if: needs.release-please.outputs.pr != ''
+    concurrency:   # two quick merges: the later run writes, so pushes never race on the release branch
+      group: release-notes
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
