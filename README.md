@@ -72,7 +72,7 @@ build/Glint.app/Contents/MacOS/Glint --demo-editor   # opens the editor on a gen
 
 `build.sh` signs with your first "Apple Development" identity when you have one. A stable signature keeps the Screen Recording permission across rebuilds; without one, it signs ad hoc.
 
-Pushing a `v*` tag runs the **Build DMG** workflow, which signs, notarizes and attaches `Glint-<version>.dmg` to a GitHub release. It needs the repository secrets `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID`. Pushes to `main` build an unsigned test DMG. It also signs the DMG for Sparkle with the `SPARKLE_PRIVATE_KEY` secret and attaches an `appcast.xml`; installed copies read the latest one from `releases/latest/download/appcast.xml`.
+Releases come from [release-please](https://github.com/googleapis/release-please). Merged commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, …), and release-please keeps a release PR open with the next version and changelog. Hand-written notes for the in-app update window go in `release-notes/<version>.md` on that PR. Merging it tags the version and makes a draft release; the **release** workflow then builds, signs, notarizes and publishes `Glint-<version>.dmg` with Sparkle's `appcast.xml` (installed copies read `releases/latest/download/appcast.xml`). It needs the repository secrets `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` and `SPARKLE_PRIVATE_KEY`. Every PR and push to `main` runs `./build.sh` in the **ci** workflow.
 
 ## Project layout
 

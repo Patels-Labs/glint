@@ -12,8 +12,12 @@ packages:
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
+configFiles:                       # MARKETING_VERSION
+  Debug: Resources/Version.xcconfig
+  Release: Resources/Version.xcconfig
 settings:
   base:
+    CURRENT_PROJECT_VERSION: "1"     # build.sh passes the commit count: Sparkle only offers a build with a higher number
     SWIFT_VERSION: "5.0"             # Swift 6's strict concurrency would be a migration of its own
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor   # a UI app: main-actor unless it says otherwise (NightKit's UI API is main-actor)
     CODE_SIGN_STYLE: Automatic
@@ -39,8 +43,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.heetpatel.glint
         PRODUCT_NAME: Glint
-        # The real plist, with the version, build and minimum macOS written in it: the release PR bumps them there
-        # and dmg.yml reads them back for the appcast.
+        # Version and build come from Version.xcconfig and build.sh.
         INFOPLIST_FILE: Resources/Info.plist
         GENERATE_INFOPLIST_FILE: NO
       configs:
