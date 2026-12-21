@@ -22,6 +22,7 @@ if [[ "$MODE" == release && "${PUBLISH:-}" == 1 ]]; then   # before the long bui
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "Uncommitted changes" >&2; exit 1; }
   [[ "$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft)" == true ]] || { echo "$TAG has no draft release (already published?)" >&2; exit 1; }
 fi
+release-notes/write.py --self-test
 BUILD_NUMBER=$(git rev-list --count HEAD)   # rises with every release, as Sparkle needs (0.5.0 was build 7)
 
 # Regenerate the project when project.yml changed (brew install xcodegen). Without XcodeGen, the committed project builds.
@@ -104,11 +105,9 @@ if [[ "$MODE" == release ]]; then
   SIG=$("$SIGN_UPDATE" "${KEYARG[@]}" "$DMG")
   TAG="v$VERSION"
   URL="https://github.com/$REPO/releases/download/$TAG/$(basename "$DMG")"
-  # Hand-written notes if there are any, else release-please's (less its PR and commit links), else none yet.
+  # The notes the release PR got (release-notes/write.py wrote them there, or someone wrote their own), else written now.
   if [[ -f "release-notes/$VERSION.md" ]]; then cp "release-notes/$VERSION.md" build/notes.md
-  elif BODY=$(gh release view "$TAG" --repo "$REPO" --json body -q .body 2>/dev/null); then
-    sed -E 's/,? \(\[[^]]*\]\([^)]*\)\)//g; s/^## .*/# Glint '"$VERSION"'/' <<<"$BODY" > build/notes.md
-  else echo "# Glint $VERSION" > build/notes.md; fi
+  else release-notes/write.py "$VERSION" > build/notes.md; fi
   NOTES=$(release-notes/render.sh build/notes.md)
   cat > build/appcast.xml <<XML
 <?xml version="1.0" encoding="utf-8"?>
