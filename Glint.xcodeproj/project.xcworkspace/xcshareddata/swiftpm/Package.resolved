@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Patels-Labs/NightKit",
       "state" : {
-        "revision" : "de58eeedd44ea30b2ea6d4857c35aa1a03b2961b",
-        "version" : "0.3.1"
+        "revision" : "4831dcf97d3214f48a14bea0c23fd768b9bf6388",
+        "version" : "0.4.0"
       }
     },
     {
