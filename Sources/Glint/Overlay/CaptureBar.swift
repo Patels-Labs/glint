@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 
 /// The Capture Bar: a level-103 overlay per display dimmed ~45%, "Drag to select capture area."
 /// pill, remembered area pre-selected, white L brackets after release, and a control bar ~37pt below the selection.
@@ -345,7 +346,7 @@ final class ModeButton: NSView {
         didSet {
             Lens.clear(layer!)
             if highlighted { Lens.style(layer!, radius: 12) }
-            iv.image = Icon.image(icon, size: 18, color: highlighted ? Ink.light : Palette.icon)
+            iv.image = Icon.image(icon, size: 18, color: highlighted ? Ink.lightColor : Palette.icon)
         }
     }
 
@@ -374,7 +375,7 @@ final class ModeButton: NSView {
     override func mouseEntered(with event: NSEvent) { if !highlighted { hover(NSColor(white: 1, alpha: 0.08)) } }
     override func mouseExited(with event: NSEvent) { if !highlighted { hover(.clear) } }
     private func hover(_ c: NSColor) {
-        let a = Motion.snap.animation("backgroundColor")
+        let a = Motion.snap.layerAnimation("backgroundColor")
         a.fromValue = layer!.presentation()?.backgroundColor ?? layer!.backgroundColor
         layer!.backgroundColor = c.cgColor
         a.toValue = layer!.backgroundColor

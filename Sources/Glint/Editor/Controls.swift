@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import UniformTypeIdentifiers
 
 /// Rounded button used across the editor and overlays (fill, icon or title, optional chevron).
@@ -52,7 +53,7 @@ final class EButton: NSButton {
     private func hover(_ on: Bool) {
         guard let layer, fill.alphaComponent == 0, isEnabled else { return }
         let to = (on ? NSColor(white: 1, alpha: 0.12) : NSColor.clear).cgColor
-        let a = Motion.snap.animation("backgroundColor")
+        let a = Motion.snap.layerAnimation("backgroundColor")
         a.fromValue = layer.presentation()?.backgroundColor ?? layer.backgroundColor
         a.toValue = to
         layer.backgroundColor = to
@@ -99,7 +100,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
         let from = lensFrame(old), to = lensFrame(selected)
         placeLens()
         guard let l = lens.layer, from != .zero, from != to, !lens.isHidden else { return }
-        let slide = Motion.glide.animation("position")
+        let slide = Motion.glide.layerAnimation("position")
         slide.fromValue = l.presentation()?.position ?? from.origin
         slide.toValue = l.position
         l.add(slide, forKey: "slide")
@@ -138,7 +139,7 @@ final class ToolStrip: NSView, NSViewToolTipOwner {
     override func draw(_ dirtyRect: NSRect) {
         for (i, t) in Tool.toolbar.enumerated() {
             let r = rect(i)
-            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? Ink.light : Palette.icon) else { continue }
+            guard let img = Icon.image(t.symbol, size: 18, color: t == selected ? Ink.lightColor : Palette.icon) else { continue }
             img.draw(in: CGRect(x: (r.midX - 9).rounded(), y: (r.midY - 9).rounded(), width: 18, height: 18)) // whole pixels: no blur
         }
     }
@@ -209,7 +210,7 @@ final class SwatchRow: NSView {
             return
         }
         let from = ring.presentation()?.position ?? ring.position
-        let a = Motion.hop.animation("position")
+        let a = Motion.hop.layerAnimation("position")
         a.fromValue = from
         a.toValue = to
         CATransaction.begin(); CATransaction.setDisableActions(true); ring.position = to; CATransaction.commit()
@@ -323,7 +324,7 @@ final class ActionSlider: NSSlider {
         self.init(frame: .zero)
         self.minValue = minValue; self.maxValue = maxValue; doubleValue = value
         isContinuous = true
-        trackFillColor = Ink.light // ink, not the system accent
+        trackFillColor = Ink.lightColor // ink, not the system accent
         self.target = self
         self.action = #selector(changed)
     }

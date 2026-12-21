@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ActionItem("Close All Overlays", mods: []) { PopupManager.shared.closeAll() })
         menu.addItem(.separator())
         if Updates.isConfigured { menu.addItem(ActionItem("Check for Updates…", mods: []) { Updates.checkNow() }) }
-        menu.addItem(ActionItem("Settings…", key: ",") { SettingsWindow.show() })
+        menu.addItem(ActionItem("Settings…", key: ",") { GlintSettings.show() })
         menu.addItem(NSMenuItem(title: "Quit Glint", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q"))
         menu.delegate = self
         statusItem.menu = menu

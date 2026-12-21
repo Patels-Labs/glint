@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import CoreImage
 
 /// The background tool's panel: None, gradients, wallpaper, blurred, plain colors,
@@ -85,7 +86,7 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
         y += 38
         frameLook.frame = CGRect(x: 12, y: y, width: 226, height: 24)
         frameLook.controlSize = .small
-        frameLook.selectedSegmentBezelColor = Ink.ink
+        frameLook.selectedSegmentBezelColor = Ink.inkColor
         frameLook.target = self
         frameLook.action = #selector(frameLookChanged)
         content.addSubview(frameLook)
@@ -107,7 +108,7 @@ final class BackgroundPanel: NSView, NSTextFieldDelegate {
         content.addSubview(cardPlatform)
         cardTheme.frame = CGRect(x: 146, y: y, width: 92, height: 22)
         cardTheme.controlSize = .small
-        cardTheme.selectedSegmentBezelColor = Ink.ink
+        cardTheme.selectedSegmentBezelColor = Ink.inkColor
         cardTheme.target = self
         cardTheme.action = #selector(cardOptionChanged)
         content.addSubview(cardTheme)

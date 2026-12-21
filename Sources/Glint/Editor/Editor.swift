@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 
 /// The annotate editor: a canvas-first window. The canvas runs edge to edge; glass capsules float along the top (undo
 /// and redo, the file name, the export actions, Done), tools float in a rail on the left, the current tool's options float in an inspector at the bottom (crop controls replace them in
@@ -1002,7 +1003,7 @@ final class Editor: NSObject, NSWindowDelegate {
         add(cropSizeButton)
         let snap = NSButton(checkboxWithTitle: "Snap", target: self, action: #selector(toggleSnap(_:)))
         snap.state = .on
-        snap.bezelColor = Ink.ink
+        snap.bezelColor = Ink.inkColor
         snap.toolTip = "Snap to the image edges. Hold ⌘ while dragging to turn it off."
         snap.sizeToFit()
         add(snap, gap: 10)

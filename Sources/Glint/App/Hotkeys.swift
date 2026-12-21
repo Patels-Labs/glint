@@ -19,7 +19,17 @@ final class Hotkeys {
 
     private var nextID: UInt32 = 0
 
-    /// Drops every registration (Settings re-registers after a shortcut changes, and pauses them while recording).
+    /// Off while Settings shows the Shortcuts page: a registered hotkey swallows its keys, so the recorder couldn't
+    /// take the current shortcut (and pressing it would start a capture).
+    var paused = false {
+        didSet {
+            guard paused != oldValue else { return }
+            log(paused ? "hotkeys paused" : "hotkeys resumed")
+            if paused { unregisterAll() } else { NotificationCenter.default.post(name: .shortcutsChanged, object: nil) }
+        }
+    }
+
+    /// Drops every registration (re-registered after a shortcut changes).
     func unregisterAll() {
         refs.forEach { UnregisterEventHotKey($0) }
         refs.removeAll()
@@ -27,6 +37,7 @@ final class Hotkeys {
     }
 
     func register(keyCode: UInt32, modifiers: UInt32, _ handler: @escaping () -> Void) {
+        guard !paused else { return }
         nextID += 1
         let id = nextID
         var ref: EventHotKeyRef?

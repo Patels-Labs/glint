@@ -7,7 +7,7 @@ enum Capturer {
     /// Native interactive modes, run through Apple's `screencapture` (its selection UI, window picker and timer).
     enum Mode {
         case area, window, selfTimer
-        var args: [String] {
+        nonisolated var args: [String] {
             switch self {
             case .area: ["-i"]
             case .window: ["-i", "-W"]
@@ -17,7 +17,8 @@ enum Capturer {
     }
 
     /// Returns nil if the user cancelled. `rect` is the selection in global top-left points.
-    static func interactive(_ mode: Mode) async -> (image: CGImage, rect: CGRect?)? {
+    /// Nonisolated: decoding the file stays off the main thread.
+    nonisolated static func interactive(_ mode: Mode) async -> (image: CGImage, rect: CGRect?)? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("csx-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: url) }
 
@@ -101,7 +102,7 @@ enum Capturer {
     }
 
     /// `screencapture` tags its files with the captured rect (global, top-left points).
-    private static func globalRect(of url: URL) -> CGRect? {
+    nonisolated private static func globalRect(of url: URL) -> CGRect? {
         let name = "com.apple.metadata:kMDItemScreenCaptureGlobalRect"
         let size = getxattr(url.path, name, nil, 0, 0, 0)
         guard size > 0 else { return nil }

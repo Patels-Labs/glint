@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 
 /// A screenshot pinned above everything (window level 103). Never takes focus: its shortcuts come through the
 /// HoverKeys event tap while the cursor is over it, which also lets a locked (click-through) pin be unlocked with ⌘L.

@@ -5,7 +5,9 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-samples"), i + 1 < Com
     Demo.renderSamples(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
 }
 
-let app = NSApplication.shared
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+MainActor.assumeIsolated { // the main thread, as top-level code always is
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.run()
+}

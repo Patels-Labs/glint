@@ -1,6 +1,15 @@
 {
-  "originHash" : "e721da7f9826abdffcb6185e886155efa2514bd6234475f1afa893e29eb258d6",
+  "originHash" : "d8475e406584bb9fdb2581ece657eab53d3dbfc3870211bb9a48730fd9b61fb3",
   "pins" : [
+    {
+      "identity" : "nightkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Patels-Labs/NightKit",
+      "state" : {
+        "revision" : "de58eeedd44ea30b2ea6d4857c35aa1a03b2961b",
+        "version" : "0.3.1"
+      }
+    },
     {
       "identity" : "sparkle",
       "kind" : "remoteSourceControl",

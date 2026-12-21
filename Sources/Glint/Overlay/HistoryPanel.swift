@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import ImageIO
 
 /// Capture History: a glass panel across the top of the screen with a horizontal
