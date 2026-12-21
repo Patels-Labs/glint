@@ -8,7 +8,7 @@ options:
 packages:
   NightKit:
     url: https://github.com/Patels-Labs/NightKit   # the shared tokens and components (as Nightkite uses)
-    from: 0.3.1
+    from: 0.4.0
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1

@@ -364,7 +364,7 @@
 			repositoryURL = "https://github.com/Patels-Labs/NightKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.3.1;
+				minimumVersion = 0.4.0;
 			};
 		};
 		FEAC39831D8EC0378E8FA834 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
