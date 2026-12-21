@@ -58,7 +58,7 @@ Requires macOS 26 (Tahoe) or later. Glint 0.4.0 is the last release for macOS 14
 
 ## Build from source
 
-You only need the Xcode Command Line Tools; full Xcode isn't required.
+You need Xcode 26 or later. Open `Glint.xcodeproj` to work in Xcode, or build from the terminal. The project is generated from `project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`); `build.sh` regenerates it when `project.yml` changes. Xcode can't build in a folder whose path contains a `:`.
 
 ```bash
 ./build.sh        # builds build/Glint.app

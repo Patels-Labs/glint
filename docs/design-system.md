@@ -53,7 +53,7 @@ Two small ideas make an app built on this system recognisable. They stay small o
 | 27+ | `NSGlassEffectView` / `.glassEffect()` with interactive glass (`effectIsInteractive`, `.interactive()`) and concentric corners (`NSViewCornerConfiguration`) | Gate 27-only APIs with `#available(macOS 27, *)`. |
 | 26 | Same, minus interactive glass and `cornerConfiguration` | Fake hover/press with the §6 tokens. The minimum. |
 
-Everything here compiles with the **Command Line Tools only**. SwiftUI's `@State` is a macro the CLT can't expand: use `@StateObject` with an `ObservableObject`.
+Glint builds with Xcode (`Glint.xcodeproj`, generated from `project.yml`), so SwiftUI's macros (`@State`, `@Observable`) are available.
 
 ---
 

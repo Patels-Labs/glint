@@ -1,0 +1,46 @@
+# Source of truth for Glint.xcodeproj. Regenerate with: xcodegen (build.sh does when this file is newer)
+name: Glint
+options:
+  bundleIdPrefix: com.heetpatel
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
+settings:
+  base:
+    SWIFT_VERSION: "5.0"             # Swift 6's strict concurrency would be a migration of its own
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+    ARCHS: arm64
+targets:
+  Glint:
+    type: application
+    platform: macOS
+    scheme: {}   # build.sh builds this scheme
+    sources:
+      - path: Sources/Glint
+        type: syncedFolder           # new files show up in Xcode without regenerating
+      - path: Resources/AppIcon.icns # drawn by Resources/icons.py
+        buildPhase: resources
+      - path: Resources/MenuBarIcon.svg
+        buildPhase: resources
+    dependencies:
+      - package: Sparkle
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.heetpatel.glint
+        PRODUCT_NAME: Glint
+        # The real plist, with the version, build and minimum macOS written in it: the release PR bumps them there
+        # and dmg.yml reads them back for the appcast.
+        INFOPLIST_FILE: Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          # Running from Xcode: a stable signature, so macOS keeps the Screen Recording grant across rebuilds.
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: Apple Development
+          DEVELOPMENT_TEAM: XS64NY3897
