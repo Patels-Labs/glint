@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import Carbon.HIToolbox
 
 /// `Glint --self-test`: asserts on the pure logic (swift-testing isn't usable without Xcode).
@@ -82,7 +83,7 @@ enum SelfTest {
             ("Hello CSX 2026" as NSString).draw(at: NSPoint(x: 20, y: 25), withAttributes: [.font: NSFont.systemFont(ofSize: 40, weight: .medium)])
             return true
         }.cgImage(forProposedRect: nil, context: nil, hints: nil)!
-        let read = OCR.recognize(txt)
+        let read = OCR.recognize(txt, lineBreaks: true)
         check(read.contains("Hello") && read.contains("2026"), "ocr reads text (got \"\(read)\")")
 
         // Scrolling stitch: frames of a tall page at known scroll offsets rebuild the page exactly.

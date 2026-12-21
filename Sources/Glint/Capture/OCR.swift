@@ -1,9 +1,11 @@
 import AppKit
+import NightKit
 import Vision
 
 /// Capture Text: Vision text recognition, copied as plain text.
 enum OCR {
-    static func recognize(_ image: CGImage, lineBreaks: Bool = Settings.ocrLineBreaks) -> String {
+    /// Off the main thread: Vision takes a moment on a large capture.
+    nonisolated static func recognize(_ image: CGImage, lineBreaks: Bool) -> String {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -15,8 +17,9 @@ enum OCR {
 
     /// Recognize, copy, and confirm with a toast.
     static func copyText(from image: CGImage) {
+        let lineBreaks = Settings.ocrLineBreaks
         Task.detached(priority: .userInitiated) {
-            let text = recognize(image)
+            let text = recognize(image, lineBreaks: lineBreaks)
             await MainActor.run {
                 guard !text.isEmpty else { return Toast.show("No text found") }
                 NSPasteboard.general.clearContents()

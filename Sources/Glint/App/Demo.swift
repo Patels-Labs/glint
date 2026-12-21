@@ -10,7 +10,7 @@ enum Demo {
         func after(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
         if args.contains("--demo-settings") {
             let page = after("--demo-settings")
-            SettingsWindow.show(pane: page)
+            GlintSettings.show(pane: page)
         } else if args.contains("--demo-capture") {
             CaptureBar.show { _ in }
             let s = (NSScreen.screens.last ?? NSScreen.main!).cgBounds

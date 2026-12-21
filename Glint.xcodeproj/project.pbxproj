@@ -8,8 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		14B0C96CFC0F9212EF74B6FA /* MenuBarIcon.svg in Resources */ = {isa = PBXBuildFile; fileRef = 486A02EC167D7A497D9FEDB0 /* MenuBarIcon.svg */; };
+		22E07096AE8DF1D73689097B /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C48F9D3C512A0ABE8369D0F4 /* Sparkle */; };
 		7C731BA9FD55079A07DDDE1E /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = DC92F5000AA2131E59AF5883 /* AppIcon.icns */; };
-		B70CAFEBB2416E25B0FFED97 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C48F9D3C512A0ABE8369D0F4 /* Sparkle */; };
+		B70CAFEBB2416E25B0FFED97 /* NightKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9E3C6E76769AA768125A1221 /* NightKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,7 +37,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B70CAFEBB2416E25B0FFED97 /* Sparkle in Frameworks */,
+				B70CAFEBB2416E25B0FFED97 /* NightKit in Frameworks */,
+				22E07096AE8DF1D73689097B /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -97,6 +99,7 @@
 			);
 			name = Glint;
 			packageProductDependencies = (
+				9E3C6E76769AA768125A1221 /* NightKit */,
 				C48F9D3C512A0ABE8369D0F4 /* Sparkle */,
 			);
 			productName = Glint;
@@ -124,6 +127,7 @@
 			mainGroup = EA6921C9B6CB486D18C07534;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				276591B83D4C55590A7F2AEC /* XCRemoteSwiftPackageReference "NightKit" */,
 				FEAC39831D8EC0378E8FA834 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -238,6 +242,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
 			};
@@ -318,6 +323,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
 			};
@@ -347,6 +353,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		276591B83D4C55590A7F2AEC /* XCRemoteSwiftPackageReference "NightKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Patels-Labs/NightKit";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.3.1;
+			};
+		};
 		FEAC39831D8EC0378E8FA834 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
@@ -358,6 +372,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		9E3C6E76769AA768125A1221 /* NightKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 276591B83D4C55590A7F2AEC /* XCRemoteSwiftPackageReference "NightKit" */;
+			productName = NightKit;
+		};
 		C48F9D3C512A0ABE8369D0F4 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FEAC39831D8EC0378E8FA834 /* XCRemoteSwiftPackageReference "Sparkle" */;

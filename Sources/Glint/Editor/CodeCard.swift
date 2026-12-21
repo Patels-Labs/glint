@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 
 // Code Cards: paste code, get a syntax-coloured window image, edit it like any capture (frames, cards, annotations).
 
@@ -334,7 +335,7 @@ final class CodeCardWindow: NSObject, NSTextViewDelegate {
         let create = NSButton(title: "Create  ⌘↩", target: self, action: #selector(create))
         create.bezelStyle = .push
         create.bezelStyle = .glass // Liquid Glass, tinted ink
-        create.bezelColor = Ink.ink
+        create.bezelColor = Ink.inkColor
         create.keyEquivalent = "\r"
         create.keyEquivalentModifierMask = .command
         let controls = NSStackView(views: [language, theme, wrap, lineNumbers, chrome, titleField, create])

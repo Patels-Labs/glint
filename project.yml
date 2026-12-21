@@ -6,12 +6,16 @@ options:
     macOS: "26.0"
   createIntermediateGroups: true
 packages:
+  NightKit:
+    url: https://github.com/Patels-Labs/NightKit   # the shared tokens and components (as Nightkite uses)
+    from: 0.3.1
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.10.1
 settings:
   base:
     SWIFT_VERSION: "5.0"             # Swift 6's strict concurrency would be a migration of its own
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor   # a UI app: main-actor unless it says otherwise (NightKit's UI API is main-actor)
     CODE_SIGN_STYLE: Automatic
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
@@ -29,6 +33,7 @@ targets:
       - path: Resources/MenuBarIcon.svg
         buildPhase: resources
     dependencies:
+      - package: NightKit
       - package: Sparkle
     settings:
       base:

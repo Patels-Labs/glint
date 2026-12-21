@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import QuartzCore
 
 /// The popup stack: 40pt from the screen edge, first card 100pt up, newer cards stack upward with a 10pt gap.

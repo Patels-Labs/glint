@@ -1,26 +1,11 @@
 import AppKit
+import NightKit
 import QuartzCore
 
 // Glass & Motion building blocks (docs/design-system.md): spring tokens, glass surfaces, and the glint.
 
-/// Spring tokens. One (duration, bounce) pair each, the same numbers SwiftUI and Core Animation take.
-enum Motion {
-    case snap, quick, hop, glide, smooth, bouncy, push
-
-    var spec: (duration: Double, bounce: Double) {
-        switch self {
-        case .snap: (0.12, 0)
-        case .quick: (0.25, 0)
-        case .hop: (0.26, 0.18)  // a small marker skipping between neighbours: quick, with some give
-        case .glide: (0.35, 0.1) // a selection moving to its new item
-        case .smooth: (0.35, 0.05)
-        case .bouncy: (0.4, 0.2)
-        case .push: (0.45, 0.1)
-        }
-    }
-
-    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
+/// NightKit's motion tokens, plus what Glint's AppKit chrome needs on top: window-frame tweens and layer springs.
+extension Motion {
     private var omega: Double { 2 * .pi / spec.duration }
     private var zeta: Double { 1 - spec.bounce }
 
@@ -39,56 +24,26 @@ enum Motion {
         return 1 - exp(-z * w * t) * (cos(wd * t) + z * w / wd * sin(wd * t))
     }
 
-    /// A layer animation driven by this spring.
-    func animation(_ keyPath: String) -> CABasicAnimation {
+    /// A layer animation driven by this spring. Reduce Motion: a 150 ms ease-out.
+    func layerAnimation(_ keyPath: String) -> CABasicAnimation {
         if Motion.reduced {
             let a = CABasicAnimation(keyPath: keyPath)
             a.duration = 0.15
             a.timingFunction = CAMediaTimingFunction(name: .easeOut)
             return a
         }
-        let a = CASpringAnimation(perceptualDuration: spec.duration, bounce: spec.bounce)
-        a.keyPath = keyPath
+        let a = caSpring(keyPath: keyPath)
         a.duration = a.settlingDuration
         return a
     }
 }
 
-/// Glint's accent ("ink"): follows the macOS accent until the user picks one in Settings → General.
-/// `light` is ink lifted for glyphs on dark glass; `paper` is a pale tint for glass. Read them when drawing, not once:
-/// they follow the setting and the system accent.
-enum Ink {
-    static let key = "accentColor"
-    /// The Mac's own accent hues, minus pink (too close to red beside it).
-    static let choices: [(id: String, name: String, color: NSColor)] = [
-        ("blue", "Blue", .systemBlue), ("purple", "Purple", .systemPurple), ("red", "Red", .systemRed),
-        ("orange", "Orange", .systemOrange), ("yellow", "Yellow", .systemYellow), ("green", "Green", .systemGreen),
-        ("graphite", "Graphite", .systemGray),
-    ]
-
-    /// The picked choice; until one is picked, the one nearest the Mac's own accent.
-    static var current: String {
-        let d = UserDefaults.standard
-        if let id = d.string(forKey: key), choices.contains(where: { $0.id == id }) { return id }
-        switch d.object(forKey: "AppleAccentColor") as? Int { // unset = blue (multicolour)
-        case -1: return "graphite"
-        case 0, 6: return "red"
-        case 1: return "orange"
-        case 2: return "yellow"
-        case 3: return "green"
-        case 5: return "purple"
-        default: return "blue"
-        }
-    }
-
-    static var ink: NSColor {
-        let c = choices.first { $0.id == current }!.color
-        return c.usingColorSpace(.sRGB) ?? c
-    }
-    static var light: NSColor { ink.blended(withFraction: 0.3, of: .white) ?? ink }
-    static var paper: NSColor { ink.blended(withFraction: 0.88, of: .white) ?? ink }
+/// NightKit's accent, as the NSColors Glint's AppKit chrome draws with. Read them when drawing, not once.
+extension Ink {
+    static var inkColor: NSColor { Ink.ink.nsColor() }
+    static var lightColor: NSColor { Ink.light.nsColor() }
     /// For glyphs and text that sit on either light or dark backgrounds.
-    static let adaptive = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? light : ink }
+    static let adaptive = NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? Ink.light.nsColor() : Ink.ink.nsColor() }
 }
 
 /// The selection lens: a brighter, raised fill with a hairline highlight. No colour, no marker: it reads as the
@@ -126,7 +81,7 @@ final class GlassView: NSView {
         content.autoresizingMask = [.width, .height]
         effect.cornerRadius = radius
         effect.style = style == .clear ? .clear : .regular
-        effect.tintColor = tint ?? Ink.paper.withAlphaComponent(0.03) // every Glint surface leans faintly toward paper
+        effect.tintColor = tint ?? Ink.paper.nsColor().withAlphaComponent(0.03) // every Glint surface leans faintly toward paper
         effect.contentView = content
         effect.autoresizingMask = [.width, .height]
         addSubview(effect)
@@ -189,7 +144,7 @@ extension NSView {
         var t = CATransform3DMakeTranslation(c.x + (Motion.reduced ? 0 : dx), c.y + (Motion.reduced ? 0 : dy), 0)
         t = CATransform3DScale(t, Motion.reduced ? 1 : scale, Motion.reduced ? 1 : scale, 1)
         t = CATransform3DTranslate(t, -c.x, -c.y, 0)
-        let a = motion.animation("transform")
+        let a = motion.layerAnimation("transform")
         a.fromValue = t
         a.toValue = CATransform3DIdentity
         a.beginTime = CACurrentMediaTime() + delay
@@ -204,7 +159,7 @@ extension NSView {
         var t = CATransform3DMakeTranslation(c.x, c.y, 0)
         t = CATransform3DScale(t, scale, scale, 1)
         t = CATransform3DTranslate(t, -c.x, -c.y, 0)
-        let a = Motion.quick.animation("transform")
+        let a = Motion.quick.layerAnimation("transform")
         a.toValue = t
         a.fillMode = .forwards
         a.isRemovedOnCompletion = false

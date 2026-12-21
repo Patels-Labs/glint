@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import CoreImage
 
 // The annotate document: a base image plus value-type items. Undo = snapshots of `Doc`.
@@ -94,10 +95,10 @@ enum Palette {
     static let muted = dev(0x9A9AA0)
 
     // Accent: ink, from the app icon (design system §5). Selection handles keep the brighter blue to read on any image.
-    static var selected: NSColor { Ink.ink }
-    static var accent: NSColor { Ink.ink }
-    static var handle: NSColor { Ink.light }
-    static var halo: NSColor { Ink.light.withAlphaComponent(0.45) }
+    static var selected: NSColor { Ink.inkColor }
+    static var accent: NSColor { Ink.inkColor }
+    static var handle: NSColor { Ink.lightColor }
+    static var halo: NSColor { Ink.lightColor.withAlphaComponent(0.45) }
 }
 
 struct Background: Equatable {

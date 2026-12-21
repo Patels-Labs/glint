@@ -1,4 +1,5 @@
 import AppKit
+import NightKit
 import QuartzCore
 
 /// One popup card: a borderless, non-activating panel (never steals focus from the app you paste into).
@@ -365,7 +366,7 @@ final class CardButton: NSButton {
 
     private var restColor: CGColor {
         switch style {
-        case .accent: Ink.ink.withAlphaComponent(0.9).cgColor
+        case .accent: Ink.inkColor.withAlphaComponent(0.9).cgColor
         case .secondary, .icon: NSColor.clear.cgColor
         }
     }
@@ -386,7 +387,7 @@ final class CardButton: NSButton {
     override func mouseExited(with event: NSEvent) { fill(restColor) }
 
     private func fill(_ color: CGColor) {
-        let a = Motion.snap.animation("backgroundColor")
+        let a = Motion.snap.layerAnimation("backgroundColor")
         a.fromValue = layer!.presentation()?.backgroundColor ?? layer!.backgroundColor
         layer!.backgroundColor = color
         layer!.add(a, forKey: "fill")

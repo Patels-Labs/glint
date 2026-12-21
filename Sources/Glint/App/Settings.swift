@@ -30,7 +30,7 @@ enum Settings {
     static var autoCloseSaves: Bool { bool("autoCloseSaves", false) }
 
     // Screenshots
-    static var timerSeconds: Int { d.object(forKey: "timerSeconds") as? Int ?? 5 }
+    nonisolated static var timerSeconds: Int { UserDefaults.standard.object(forKey: "timerSeconds") as? Int ?? 5 }
     static var showCursor: Bool { bool("showCursor", false) }
 
     // Annotate
