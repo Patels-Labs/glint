@@ -1,24 +1,21 @@
 #!/bin/zsh
-# Build Glint.app with SwiftPM (no Xcode). Usage: ./build.sh [run]
+# Build Glint.app with Xcode (Glint.xcodeproj, generated from project.yml). Usage: ./build.sh [run|release]
 set -euo pipefail
 cd "${0:A:h}"
+# Xcode writes Make-style dependency files, which can't hold a ':' in a path.
+[[ "$PWD" != *:* ]] || { echo "Xcode can't build in a folder whose path has a ':' ($PWD). Rename the folder." >&2; exit 1; }
 
-# ponytail: the default swift-build backend needs full Xcode; native works with Command Line Tools only.
-swift build -c release --build-system native 2> >(grep -v "has been deprecated" >&2)
+# Regenerate the project when project.yml changed (xcodegen: brew install xcodegen). CI builds the committed project.
+if command -v xcodegen >/dev/null && [[ project.yml -nt Glint.xcodeproj/project.pbxproj ]]; then xcodegen -q; fi
+xcodebuild -project Glint.xcodeproj -scheme Glint -configuration Release -derivedDataPath build/DerivedData \
+  -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build -quiet 2> >(grep -v -e "AppIntents" -e "\[MT\]" >&2)
 APP=build/Glint.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-mkdir -p "$APP/Contents/Resources"
-cp .build/release/Glint "$APP/Contents/MacOS/"
-cp Resources/AppIcon.icns Resources/MenuBarIcon.svg "$APP/Contents/Resources/" # drawn by Resources/icons.py
+cp -R build/DerivedData/Build/Products/Release/Glint.app "$APP"
 
-# Sparkle (self-updating): bundle the framework next to the binary. Glint isn't sandboxed, so Sparkle's XPC helpers
-# aren't needed; dropping them leaves only Autoupdate and Updater.app to sign.
-mkdir -p "$APP/Contents/Frameworks"
-cp -R .build/release/Sparkle.framework "$APP/Contents/Frameworks/"
+# Sparkle: Xcode embeds the framework. Glint isn't sandboxed, so Sparkle's XPC helpers aren't needed; dropping them
+# leaves only Autoupdate and Updater.app to sign.
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" "$APP/Contents/Frameworks/Sparkle.framework/XPCServices"
-install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Glint" 2>/dev/null || true
-cp Resources/Info.plist "$APP/Contents/"
 
 # A stable signing identity keeps the Screen Recording grant across rebuilds.
 # `release` signs with Developer ID + hardened runtime instead, which notarization requires.
