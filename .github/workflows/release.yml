@@ -19,17 +19,13 @@ concurrency:
   group: release-${{ inputs.tag || 'check' }}
 jobs:
   dmg:
-    runs-on: xcode-27
+    runs-on: macos-26   # Glint's self-test reads text with Vision, which returns nothing on xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || 'main' }}
           fetch-depth: 0   # the build number is the commit count
-      - name: Tools
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          brew install xcodegen
       - name: Signing keys
         env:
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
