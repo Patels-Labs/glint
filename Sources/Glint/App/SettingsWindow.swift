@@ -15,21 +15,21 @@ enum GlintSettings {
         watch(w)
     }
 
-    /// Pauses the global shortcuts while the Shortcuts page is in front, so the recorder gets every key.
+    /// Pauses the global shortcuts while Glint is active with the Shortcuts page open, so the recorder gets every key.
     private static var watching = false
     private static func watch(_ w: NSWindow) {
         update(w)
         guard !watching else { return }
         watching = true
-        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { n in
-                update(w, closing: n.name == NSWindow.willCloseNotification)
-            }
+        let c = NotificationCenter.default
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            c.addObserver(forName: name, object: nil, queue: .main) { _ in update(w) }
         }
+        c.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in update(w, closing: true) }
     }
 
     static func update(_ w: NSWindow? = NSApp.windows.first(where: { $0.identifier?.rawValue == "settings" }), closing: Bool = false) {
-        Hotkeys.shared.paused = !closing && w?.isKeyWindow == true && SettingsModel.shared.pane == .shortcuts
+        Hotkeys.shared.paused = !closing && NSApp.isActive && w?.isVisible == true && SettingsModel.shared.pane == .shortcuts
     }
 }
 
@@ -188,7 +188,7 @@ private struct ShortcutsPane: View {
         SettingsGroup(title: "Capture") {
             ForEach(HotkeyAction.allCases.filter { !Self.tools.contains($0) }, id: \.self) { ShortcutField(action: $0) }
         }
-        SettingsGroup(title: "Tools", foot: "Click a shortcut and press new keys. ⌫ clears it, Esc keeps the old one. Every shortcut needs ⌃, ⌥ or ⌘. Glint's shortcuts are off while this page is open.") {
+        SettingsGroup(title: "Tools", foot: "Click a shortcut and press new keys. ⌫ clears it, Esc keeps the old one. Every shortcut needs ⌃, ⌥ or ⌘. Glint's shortcuts are off while this page is in front.") {
             ForEach(HotkeyAction.allCases.filter { Self.tools.contains($0) }, id: \.self) { ShortcutField(action: $0) }
         }
     }
