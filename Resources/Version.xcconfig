@@ -1,0 +1,2 @@
+// Glint's version. release-please raises it in the release PR.
+MARKETING_VERSION = 0.5.0 // x-release-please-version

@@ -16,6 +16,7 @@
 /* Begin PBXFileReference section */
 		3E2E78BBA22734DD486C760B /* Glint.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Glint.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		486A02EC167D7A497D9FEDB0 /* MenuBarIcon.svg */ = {isa = PBXFileReference; path = MenuBarIcon.svg; sourceTree = "<group>"; };
+		C7FDB13D024CFF2886409A0A /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		DC92F5000AA2131E59AF5883 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -75,6 +76,7 @@
 			children = (
 				DC92F5000AA2131E59AF5883 /* AppIcon.icns */,
 				486A02EC167D7A497D9FEDB0 /* MenuBarIcon.svg */,
+				C7FDB13D024CFF2886409A0A /* Version.xcconfig */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -182,6 +184,7 @@
 		};
 		737FFBE4050FEC0AF1931C18 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C7FDB13D024CFF2886409A0A /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = arm64;
@@ -217,6 +220,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -270,6 +274,7 @@
 		};
 		E37AAD708771A94B3B8380A6 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C7FDB13D024CFF2886409A0A /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ARCHS = arm64;
@@ -305,6 +310,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
